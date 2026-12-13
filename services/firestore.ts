@@ -148,6 +148,31 @@ export async function addFoodEntry(
 }
 
 /**
+ * Adds several food entries to a meal in a single read/write, so a batch
+ * logged from the meal screen lands atomically and doesn't race itself.
+ */
+export async function addFoodEntries(
+  uid: string,
+  date: string,
+  mealType: MealType,
+  entries: Omit<FoodEntry, 'id' | 'createdAt'>[],
+): Promise<void> {
+  if (entries.length === 0) return;
+  const dayDoc = await getDayDocument(uid, date);
+  const now = Date.now();
+  entries.forEach((entry, i) => {
+    dayDoc.meals[mealType].entries.push({
+      ...entry,
+      id: generateId(),
+      // Offset by index so ordering is stable when sorted by createdAt
+      createdAt: now + i,
+    } as FoodEntry);
+  });
+  dayDoc.totals = recalculateTotals(dayDoc);
+  await saveDayDocument(uid, dayDoc);
+}
+
+/**
  * Updates fields on an existing food entry and recalculates totals.
  */
 export async function updateFoodEntry(
