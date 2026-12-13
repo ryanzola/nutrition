@@ -181,9 +181,9 @@ export interface FavoriteFood {
 // ── Search results ──────────────────────────────────────────────────────────
 
 /** Source of a food search result. */
-export type SearchResultSource = 'local' | 'usda' | 'openfoodfacts';
+export type SearchResultSource = 'local';
 
-/** A food search result from any source (local, USDA, Open Food Facts). */
+/** A food search result from the user's own foods. */
 export interface SearchResult {
   name: string;
   brand?: string;
@@ -196,6 +196,4 @@ export interface SearchResult {
   sodium: number;
   sugar: number;
   source: SearchResultSource;
-  /** External API ID for reference. */
-  apiId?: string;
 }

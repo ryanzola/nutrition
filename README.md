@@ -52,7 +52,7 @@
 <td width="50%">
 
 ### Food Search & Favorites
-- Integrated USDA FoodData Central + Open Food Facts search
+- Search across your favorites and recently logged foods
 - Favorites system, most recently used first
 - Recent foods with one-tap re-add (pre-fills last-used serving)
 
@@ -203,11 +203,10 @@ nutrition/
 │   ├── useTrends.ts              # Weekly/monthly intake aggregation
 │   ├── useWeights.ts             # Weigh-in subscription + logging
 │   ├── useScrollToTopOnFocus.ts  # Reset tab scroll on focus
-│   └── useSearch.ts              # USDA + Open Food Facts search
+│   └── useSearch.ts              # Search over your own foods
 ├── services/
 │   ├── auth.ts                   # Auth state management
-│   ├── firestore.ts              # Firestore CRUD operations
-│   └── foodSearch.ts             # External food API integration
+│   └── firestore.ts              # Firestore CRUD operations
 ├── constants/
 │   ├── theme.ts                  # Design tokens (colors, spacing, fonts)
 │   └── defaults.ts               # Default goals & meal config
@@ -304,7 +303,7 @@ service cloud.firestore {
 - [x] Calendar date navigation
 - [x] Customizable nutrition goals
 - [x] Favorites system for quick food access
-- [x] Food search API (USDA + Open Food Facts)
+- [x] Search your own foods (favorites + recent)
 - [x] Dual-mode food entry (Create Food / Add Food)
 - [x] Share daily nutrition summary
 - [x] Weekly & monthly trends (intake vs maintenance)

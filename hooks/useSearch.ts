@@ -1,16 +1,14 @@
 /**
- * useSearch — debounced food search across local entries + external APIs.
- *
- * Returns sectioned results: local matches first, then USDA, then Open Food Facts.
+ * useSearch — debounced search over the user's own foods
+ * (favorites and entries logged in the last 7 days).
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 
-import { searchAllAPIs } from '@/services/foodSearch';
 import { getRecentEntries } from '@/services/firestore';
-import type { SearchResult, SearchResultSource, FoodEntry, FavoriteFood } from '@/types';
+import type { SearchResult, FoodEntry, FavoriteFood } from '@/types';
 
-const DEBOUNCE_MS = 400;
+const DEBOUNCE_MS = 250;
 const MIN_QUERY_LENGTH = 2;
 
 interface SearchSection {
@@ -56,34 +54,14 @@ export function useSearch(
       const requestId = ++abortRef.current;
 
       try {
-        // Run local search and API search in parallel
-        const [localResults, apiResults] = await Promise.all([
-          searchLocal(uid, trimmed, favorites),
-          searchAllAPIs(trimmed),
-        ]);
+        const localResults = await searchLocal(uid, trimmed, favorites);
 
         // Bail if a newer request has started
         if (requestId !== abortRef.current) return;
 
-        // Deduplicate API results against local matches
-        const localNames = new Set(localResults.map((r) => r.name.toLowerCase()));
-        const dedupedApi = apiResults.filter(
-          (r) => !localNames.has(r.name.toLowerCase()),
-        );
-
-        // Group API results by source
-        const usdaResults = dedupedApi.filter((r) => r.source === 'usda');
-        const offResults = dedupedApi.filter((r) => r.source === 'openfoodfacts');
-
         const newSections: SearchSection[] = [];
         if (localResults.length > 0) {
           newSections.push({ title: 'Your Foods', data: localResults });
-        }
-        if (usdaResults.length > 0) {
-          newSections.push({ title: 'USDA Database', data: usdaResults });
-        }
-        if (offResults.length > 0) {
-          newSections.push({ title: 'Open Food Facts', data: offResults });
         }
 
         setSections(newSections);
