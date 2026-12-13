@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import type { DayDocument, FoodEntry, MealType } from '@/types';
 import {
+  addFoodEntries,
   addFoodEntry,
   deleteFoodEntry,
   moveFoodEntry,
@@ -26,6 +27,11 @@ interface UseDayResult {
   addEntry: (
     mealType: MealType,
     entry: Omit<FoodEntry, 'id' | 'createdAt'>,
+  ) => Promise<void>;
+  /** Add several food entries to a meal in one write */
+  addEntries: (
+    mealType: MealType,
+    entries: Omit<FoodEntry, 'id' | 'createdAt'>[],
   ) => Promise<void>;
   /** Update fields on an existing food entry */
   updateEntry: (
@@ -88,6 +94,17 @@ export function useDay(uid: string | null, date: string): UseDayResult {
     [uid, date],
   );
 
+  const addEntries = useCallback(
+    async (
+      mealType: MealType,
+      entries: Omit<FoodEntry, 'id' | 'createdAt'>[],
+    ): Promise<void> => {
+      if (!uid) return;
+      await addFoodEntries(uid, date, mealType, entries);
+    },
+    [uid, date],
+  );
+
   const updateEntry = useCallback(
     async (
       mealType: MealType,
@@ -120,5 +137,5 @@ export function useDay(uid: string | null, date: string): UseDayResult {
     [uid, date],
   );
 
-  return { dayData, loading, addEntry, updateEntry, deleteEntry, moveEntry };
+  return { dayData, loading, addEntry, addEntries, updateEntry, deleteEntry, moveEntry };
 }

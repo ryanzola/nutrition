@@ -5,7 +5,7 @@
  * Matches reference screenshot 5 (dark mode).
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -17,7 +17,8 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useApp } from '@/context/AppContext';
@@ -32,6 +33,41 @@ import type { MealType, FoodEntry, FavoriteFood, Recipe, RecentFood, SearchResul
 
 import QuickAddModal from '@/components/QuickAddModal';
 import RecipeDetailModal from '@/components/RecipeDetailModal';
+import AddedFoodSheet, { ADDED_FOOD_BAR_HEIGHT, type QueuedFood } from '@/components/AddedFoodSheet';
+
+type NewEntry = Omit<FoodEntry, 'id' | 'createdAt'>;
+
+/** Strip a favorite / recent / search result down to a loggable entry. */
+function toEntry(
+  item: Pick<FoodEntry, 'name' | 'calories' | 'carbs' | 'fat' | 'protein' | 'sodium' | 'sugar'> &
+    Partial<Pick<FoodEntry, 'servingAmount' | 'servingUnit' | 'servings'>>,
+): NewEntry {
+  return {
+    name: item.name,
+    servingAmount: item.servingAmount,
+    servingUnit: item.servingUnit,
+    servings: item.servings ?? 1,
+    calories: item.calories,
+    carbs: item.carbs,
+    fat: item.fat,
+    protein: item.protein,
+    sodium: item.sodium,
+    sugar: item.sugar,
+  };
+}
+
+function recipeToEntry(recipe: Recipe): NewEntry {
+  return {
+    name: recipe.name,
+    calories: recipe.totals.calories,
+    carbs: recipe.totals.carbs,
+    fat: recipe.totals.fat,
+    protein: recipe.totals.protein,
+    sodium: recipe.totals.sodium,
+    sugar: recipe.totals.sugar,
+    recipeId: recipe.id,
+  };
+}
 
 export default function MealScreen() {
   const { mealType: mealTypeParam } = useLocalSearchParams<{ mealType: string }>();
@@ -39,7 +75,7 @@ export default function MealScreen() {
   const mealLabel = mealType.charAt(0).toUpperCase() + mealType.slice(1);
 
   const { uid, selectedDate } = useApp();
-  const { dayData, addEntry } = useDay(uid, selectedDate);
+  const { dayData, addEntry, addEntries } = useDay(uid, selectedDate);
   const { recipes, archiveRecipe } = useRecipes(uid);
   const { favorites, isFavorited, toggleFavorite, markFavoriteUsed } = useFavorites(uid);
   const { recentFoods } = useRecentFoods(uid);
@@ -50,6 +86,74 @@ export default function MealScreen() {
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
   const [activeTab, setActiveTab] = useState<'recent' | 'favorites' | 'recipes'>('recent');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // ── Batch queue ("Added Food" tray) ────────────────────────────────────
+  const [queue, setQueue] = useState<QueuedFood[]>([]);
+  const [logging, setLogging] = useState(false);
+  const isQueued = useCallback((key: string) => queue.some((q) => q.key === key), [queue]);
+
+  /** Tap + on a row: add it to the tray, or take it back out if it's already there. */
+  const toggleQueued = useCallback((key: string, entry: NewEntry) => {
+    Haptics.selectionAsync().catch(() => {});
+    setQueue((prev) =>
+      prev.some((q) => q.key === key)
+        ? prev.filter((q) => q.key !== key)
+        : [...prev, { key, entry }],
+    );
+  }, []);
+
+  const removeQueued = useCallback((key: string) => {
+    setQueue((prev) => prev.filter((q) => q.key !== key));
+  }, []);
+
+  const changeQueuedServings = useCallback((key: string, servings: number) => {
+    setQueue((prev) =>
+      prev.map((q) => (q.key === key ? { ...q, entry: { ...q.entry, servings } } : q)),
+    );
+  }, []);
+
+  // Ask before leaving with foods still in the tray (back arrow or swipe back)
+  const navigation = useNavigation();
+  const skipDiscardPrompt = useRef(false);
+  useEffect(() => {
+    return navigation.addListener('beforeRemove', (e) => {
+      if (queue.length === 0 || skipDiscardPrompt.current) return;
+      e.preventDefault();
+      Alert.alert(
+        'Discard added foods?',
+        `You have ${queue.length} food${queue.length === 1 ? '' : 's'} that haven't been logged yet.`,
+        [
+          { text: 'Keep Editing', style: 'cancel' },
+          {
+            text: 'Discard',
+            style: 'destructive',
+            onPress: () => navigation.dispatch(e.data.action),
+          },
+        ],
+      );
+    });
+  }, [navigation, queue.length]);
+
+  const handleLogQueue = useCallback(async () => {
+    if (queue.length === 0 || logging) return;
+    setLogging(true);
+    try {
+      const entries = queue.map((q) => q.entry);
+      await addEntries(mealType, entries);
+      if (uid) {
+        for (const entry of entries) addRecentFood(uid, entry).catch(() => {});
+      }
+      entries.forEach((entry) => markFavoriteUsed(entry.name));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      skipDiscardPrompt.current = true;
+      setQueue([]);
+      router.back();
+    } catch {
+      Alert.alert('Could not log foods', 'Please try again.');
+    } finally {
+      setLogging(false);
+    }
+  }, [queue, logging, addEntries, mealType, uid, markFavoriteUsed]);
 
   // Debounced API + local search
   const { sections, isLoading: isSearching, hasResults } = useSearch(
@@ -64,6 +168,17 @@ export default function MealScreen() {
   // ── Handlers ───────────────────────────────────────────────────────────
   const handleQuickAdd = useCallback(
     async (entry: Omit<FoodEntry, 'id' | 'createdAt'>) => {
+      // While building a batch, the detail modal adds to the tray instead of logging
+      if (queue.length > 0) {
+        setQueue((prev) => [
+          ...prev.filter((q) => q.key !== `item:${entry.name}`),
+          { key: `item:${entry.name}`, entry },
+        ]);
+        setQuickAddVisible(false);
+        setSelectedFavorite(null);
+        setSelectedSearchResult(null);
+        return;
+      }
       await addEntry(mealType, entry);
       if (uid) addRecentFood(uid, entry).catch(() => {});
       markFavoriteUsed(entry.name);
@@ -71,27 +186,26 @@ export default function MealScreen() {
       setSelectedFavorite(null);
       router.back();
     },
-    [addEntry, mealType, uid, markFavoriteUsed],
+    [addEntry, mealType, uid, markFavoriteUsed, queue.length],
   );
 
   const handleAddRecipeToMeal = useCallback(
     async (recipe: Recipe) => {
-      const recipeEntry = {
-        name: recipe.name,
-        calories: recipe.totals.calories,
-        carbs: recipe.totals.carbs,
-        fat: recipe.totals.fat,
-        protein: recipe.totals.protein,
-        sodium: recipe.totals.sodium,
-        sugar: recipe.totals.sugar,
-        recipeId: recipe.id,
-      };
+      const recipeEntry = recipeToEntry(recipe);
+      if (queue.length > 0) {
+        setQueue((prev) =>
+          prev.some((q) => q.key === `recipe:${recipe.id}`)
+            ? prev
+            : [...prev, { key: `recipe:${recipe.id}`, entry: recipeEntry }],
+        );
+        return;
+      }
       await addEntry(mealType, recipeEntry);
       if (uid) addRecentFood(uid, recipeEntry).catch(() => {});
       markFavoriteUsed(recipeEntry.name);
       router.back();
     },
-    [addEntry, mealType, uid, markFavoriteUsed],
+    [addEntry, mealType, uid, markFavoriteUsed, queue.length],
   );
 
   const handleReAddEntry = useCallback(
@@ -242,7 +356,10 @@ export default function MealScreen() {
       {/* Content */}
       <ScrollView
         style={styles.content}
-        contentContainerStyle={styles.contentInner}
+        contentContainerStyle={[
+          styles.contentInner,
+          queue.length > 0 && { paddingBottom: ADDED_FOOD_BAR_HEIGHT + theme.spacing.huge },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {isSearchActive ? (
@@ -284,10 +401,9 @@ export default function MealScreen() {
                         {result.brand ? ` · ${result.brand}` : ''}
                       </Text>
                     </View>
-                    <Ionicons
-                      name="add-circle-outline"
-                      size={24}
-                      color={theme.colors.accent}
+                    <QueueButton
+                      queued={isQueued(`item:${result.name}`)}
+                      onPress={() => toggleQueued(`item:${result.name}`, toEntry(result))}
                     />
                   </Pressable>
                 ))}
@@ -321,10 +437,9 @@ export default function MealScreen() {
                     {entry.fat}g F
                   </Text>
                 </View>
-                <Ionicons
-                  name="add-circle-outline"
-                  size={24}
-                  color={theme.colors.accent}
+                <QueueButton
+                  queued={isQueued(`item:${entry.name}`)}
+                  onPress={() => toggleQueued(`item:${entry.name}`, toEntry(entry))}
                 />
               </Pressable>
             ))
@@ -356,10 +471,12 @@ export default function MealScreen() {
                     {fav.fat}g F
                   </Text>
                 </View>
-                <Ionicons
-                  name="add-circle-outline"
-                  size={24}
-                  color={theme.colors.accent}
+                <QueueButton
+                  queued={isQueued(`item:${fav.name}`)}
+                  // Favorites always start at 1 serving
+                  onPress={() =>
+                    toggleQueued(`item:${fav.name}`, toEntry({ ...fav, servings: undefined }))
+                  }
                 />
               </Pressable>
             ))
@@ -396,10 +513,9 @@ export default function MealScreen() {
                   {recipe.entries.length !== 1 ? 's' : ''}
                 </Text>
               </View>
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={theme.colors.textTertiary}
+              <QueueButton
+                queued={isQueued(`recipe:${recipe.id}`)}
+                onPress={() => toggleQueued(`recipe:${recipe.id}`, recipeToEntry(recipe))}
               />
             </Pressable>
           ))
@@ -463,7 +579,36 @@ export default function MealScreen() {
         }}
         onDelete={archiveRecipe}
       />
+
+      {/* Batch tray */}
+      <AddedFoodSheet
+        items={queue}
+        onChangeServings={changeQueuedServings}
+        onRemove={removeQueued}
+        onLog={handleLogQueue}
+        logging={logging}
+      />
     </SafeAreaView>
+  );
+}
+
+// ── Queue button ─────────────────────────────────────────────────────────────
+
+/** Round + button on a food row; shows a check once the food is in the tray. */
+function QueueButton({ queued, onPress }: { queued: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={10}
+      style={[styles.queueButton, queued && styles.queueButtonActive]}
+      accessibilityLabel={queued ? 'Remove from added food' : 'Add to added food'}
+    >
+      <Ionicons
+        name={queued ? 'checkmark' : 'add'}
+        size={20}
+        color={queued ? theme.colors.background : theme.colors.accent}
+      />
+    </Pressable>
   );
 }
 
@@ -620,6 +765,17 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.sm,
     color: theme.colors.textSecondary,
     marginTop: 2,
+  },
+  queueButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: theme.colors.surfaceElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  queueButtonActive: {
+    backgroundColor: theme.colors.accent,
   },
   sectionHeader: {
     fontSize: theme.fontSize.xs,
