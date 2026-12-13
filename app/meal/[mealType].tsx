@@ -155,7 +155,7 @@ export default function MealScreen() {
     }
   }, [queue, logging, addEntries, mealType, uid, markFavoriteUsed]);
 
-  // Debounced API + local search
+  // Debounced search over the user's own foods
   const { sections, isLoading: isSearching, hasResults } = useSearch(
     uid,
     searchQuery,
