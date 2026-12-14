@@ -16,6 +16,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { theme } from '@/constants/theme';
@@ -38,6 +39,7 @@ export default function FoodOptionSheet({
   onClose,
   onSearchPress,
 }: FoodOptionSheetProps) {
+  const insets = useSafeAreaInsets();
   return (
     <Modal
       visible={visible}
@@ -49,7 +51,15 @@ export default function FoodOptionSheet({
       <Pressable style={styles.backdrop} onPress={onClose} />
 
       {/* Sheet */}
-      <View style={styles.sheet}>
+      <View
+        style={[
+          styles.sheet,
+          {
+            paddingLeft: insets.left + theme.spacing.lg,
+            paddingRight: insets.right + theme.spacing.lg,
+          },
+        ]}
+      >
         {/* Drag handle */}
         <View style={styles.handleRow}>
           <View style={styles.handle} />
@@ -113,7 +123,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: theme.borderRadius.lg,
     borderTopRightRadius: theme.borderRadius.lg,
     paddingBottom: theme.spacing.xxxl,
-    paddingHorizontal: theme.spacing.lg,
   },
   handleRow: {
     alignItems: 'center',

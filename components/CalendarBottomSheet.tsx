@@ -14,6 +14,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { theme } from '@/constants/theme';
@@ -87,6 +88,7 @@ export default function CalendarBottomSheet({
   onDateSelect,
   onClose,
 }: CalendarBottomSheetProps) {
+  const insets = useSafeAreaInsets();
   // Parse the selected date to initialise month view
   const [selYear, selMonth] = selectedDate.split('-').map(Number);
   const [viewYear, setViewYear] = useState(selYear || new Date().getFullYear());
@@ -148,7 +150,15 @@ export default function CalendarBottomSheet({
       <Pressable style={styles.backdrop} onPress={onClose} />
 
       {/* Sheet content */}
-      <View style={styles.sheet}>
+      <View
+        style={[
+          styles.sheet,
+          {
+            paddingLeft: insets.left + theme.spacing.lg,
+            paddingRight: insets.right + theme.spacing.lg,
+          },
+        ]}
+      >
         {/* Drag handle */}
         <View style={styles.handleRow}>
           <View style={styles.handle} />
@@ -245,7 +255,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: theme.borderRadius.lg,
     borderTopRightRadius: theme.borderRadius.lg,
     paddingBottom: theme.spacing.xxxl,
-    paddingHorizontal: theme.spacing.lg,
   },
   handleRow: {
     alignItems: 'center',

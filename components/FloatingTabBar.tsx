@@ -30,11 +30,20 @@ const TAB_CONFIG: Record<
   settings: { label: 'Settings', icon: 'settings-outline', iconActive: 'settings' },
 };
 
-export default function FloatingTabBar({ state, navigation }: TabBarProps) {
+export default function FloatingTabBar({ state, emitter, navigateToTab }: TabBarProps) {
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, theme.spacing.md) }]}>
+    <View
+      style={[
+        styles.container,
+        {
+          paddingBottom: Math.max(insets.bottom, theme.spacing.md),
+          paddingLeft: insets.left + theme.spacing.xxl,
+          paddingRight: insets.right + theme.spacing.xxl,
+        },
+      ]}
+    >
       <View style={styles.bar}>
         {state.routes.map((route, index) => {
           const config = TAB_CONFIG[route.name];
@@ -43,13 +52,13 @@ export default function FloatingTabBar({ state, navigation }: TabBarProps) {
           const isActive = state.index === index;
 
           const onPress = () => {
-            const event = navigation.emit({
+            const event = emitter.emit({
               type: 'tabPress',
               target: route.key,
               canPreventDefault: true,
             });
             if (!isActive && !event.defaultPrevented) {
-              navigation.navigate(route.name);
+              navigateToTab(route.key);
             }
           };
 
@@ -78,7 +87,6 @@ export default function FloatingTabBar({ state, navigation }: TabBarProps) {
 const styles = StyleSheet.create({
   container: {
     backgroundColor: theme.colors.background,
-    paddingHorizontal: theme.spacing.xxl,
     paddingTop: theme.spacing.sm,
   },
   bar: {

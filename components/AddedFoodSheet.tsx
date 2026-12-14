@@ -156,7 +156,7 @@ export default function AddedFoodSheet({
       >
         <SafeAreaProvider>
         <GestureHandlerRootView style={styles.flex}>
-          <SafeAreaView style={styles.sheet} edges={['bottom']}>
+          <SafeAreaView style={styles.sheet} edges={['bottom', 'left', 'right']}>
             <KeyboardAvoidingView
               style={styles.flex}
               behavior={Platform.OS === 'ios' ? 'padding' : undefined}

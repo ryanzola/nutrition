@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#FFFFFF"/>
+  <g transform="translate(-30 10) rotate(38 512 512) translate(0 14)">
+    <!-- leaves -->
+    <g fill="#4CAF50">
+      <path d="M512 400 C452 340 448 236 512 150 C576 236 572 340 512 400 Z"/>
+      <path d="M500 404 C420 384 352 318 340 224 C428 244 492 312 500 404 Z" fill="#66BB6A"/>
+      <path d="M524 404 C604 384 672 318 684 224 C596 244 532 312 524 404 Z" fill="#66BB6A"/>
+    </g>
+    <!-- body -->
+    <path d="M384 438 C384 362 640 362 640 438 C640 590 566 780 530 862 C522 880 502 880 494 862 C458 780 384 590 384 438 Z" fill="#FF8A1F"/>
+    <!-- creases -->
+    <g stroke="#E86F0C" stroke-width="16" stroke-linecap="round" fill="none">
+      <path d="M392 498 H470"/>
+      <path d="M556 590 H612"/>
+      <path d="M430 672 H496"/>
+    </g>
+  </g>
+</svg>

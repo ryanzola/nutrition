@@ -5,7 +5,7 @@
  * Matches reference screenshot 5 (dark mode).
  */
 
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -17,7 +17,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -113,26 +113,23 @@ export default function MealScreen() {
   }, []);
 
   // Ask before leaving with foods still in the tray (back arrow or swipe back)
-  const navigation = useNavigation();
-  const skipDiscardPrompt = useRef(false);
-  useEffect(() => {
-    return navigation.addListener('beforeRemove', (e) => {
-      if (queue.length === 0 || skipDiscardPrompt.current) return;
-      e.preventDefault();
-      Alert.alert(
-        'Discard added foods?',
-        `You have ${queue.length} food${queue.length === 1 ? '' : 's'} that haven't been logged yet.`,
-        [
-          { text: 'Keep Editing', style: 'cancel' },
-          {
-            text: 'Discard',
-            style: 'destructive',
-            onPress: () => navigation.dispatch(e.data.action),
+  const allowLeaving = usePreventRemove(queue.length > 0, ({ repeat }) => {
+    Alert.alert(
+      'Discard added foods?',
+      `You have ${queue.length} food${queue.length === 1 ? '' : 's'} that haven't been logged yet.`,
+      [
+        { text: 'Keep Editing', style: 'cancel' },
+        {
+          text: 'Discard',
+          style: 'destructive',
+          onPress: () => {
+            setQueue([]);
+            repeat();
           },
-        ],
-      );
-    });
-  }, [navigation, queue.length]);
+        },
+      ],
+    );
+  });
 
   const handleLogQueue = useCallback(async () => {
     if (queue.length === 0 || logging) return;
@@ -145,7 +142,7 @@ export default function MealScreen() {
       }
       entries.forEach((entry) => markFavoriteUsed(entry.name));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      skipDiscardPrompt.current = true;
+      allowLeaving();
       setQueue([]);
       router.back();
     } catch {
@@ -153,7 +150,7 @@ export default function MealScreen() {
     } finally {
       setLogging(false);
     }
-  }, [queue, logging, addEntries, mealType, uid, markFavoriteUsed]);
+  }, [queue, logging, addEntries, mealType, uid, markFavoriteUsed, allowLeaving]);
 
   // Debounced search over the user's own foods
   const { sections, isLoading: isSearching, hasResults } = useSearch(
@@ -267,7 +264,7 @@ export default function MealScreen() {
 
   // ── Render ─────────────────────────────────────────────────────────────
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       {/* Header */}
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={12}>

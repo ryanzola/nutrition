@@ -81,7 +81,7 @@ export default function RecipeDetailModal({
       onRequestClose={onClose}
     >
       <SafeAreaProvider>
-      <SafeAreaView style={styles.screen} edges={['top']}>
+      <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
         {/* Header */}
         <View style={styles.header}>
           <Pressable onPress={onClose} hitSlop={8}>

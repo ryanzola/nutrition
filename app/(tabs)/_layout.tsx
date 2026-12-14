@@ -1,24 +1,32 @@
 /**
  * app/(tabs)/_layout.tsx
  *
- * Bottom tab navigation: Tracker (daily log), Weight, and Settings.
- * Uses a custom floating pill-style tab bar adapted to the dark theme.
+ * Tab navigation: Tracker (daily log), Weight, and Settings.
+ * Uses the system tab bar so iOS decides where it goes — at the bottom on a
+ * regular iPhone, and wherever the system places it on wider or foldable
+ * screens.
  */
 
 import React from 'react';
-import { Tabs } from 'expo-router';
+import { NativeTabs } from 'expo-router/native-tabs';
 
-import FloatingTabBar from '@/components/FloatingTabBar';
+import { theme } from '@/constants/theme';
 
 export default function TabsLayout() {
   return (
-    <Tabs
-      screenOptions={{ headerShown: false }}
-      tabBar={(props) => <FloatingTabBar {...props} />}
-    >
-      <Tabs.Screen name="index" />
-      <Tabs.Screen name="weight" />
-      <Tabs.Screen name="settings" />
-    </Tabs>
+    <NativeTabs tintColor={theme.colors.accent}>
+      <NativeTabs.Trigger name="index">
+        <NativeTabs.Trigger.Icon sf="fork.knife" />
+        <NativeTabs.Trigger.Label>Tracker</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="weight">
+        <NativeTabs.Trigger.Icon sf="scalemass" />
+        <NativeTabs.Trigger.Label>Weight</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="settings">
+        <NativeTabs.Trigger.Icon sf="gearshape" />
+        <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+    </NativeTabs>
   );
 }

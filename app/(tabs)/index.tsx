@@ -256,9 +256,114 @@ export default function DashboardScreen() {
     await Share.share({ message: text });
   }, [dayData, totals, settings, selectedDate, isToday, formattedDate]);
 
+  // ── Layout ─────────────────────────────────────────────────────────────
+  // Two columns when the space this screen is actually given is wide enough
+  // (e.g. a foldable's open screen); measured from the content area itself so
+  // it follows resizes and safe-area changes rather than device or orientation.
+  const [contentWidth, setContentWidth] = useState(0);
+  const isWide = contentWidth >= WIDE_LAYOUT_MIN_WIDTH;
+
+  const summaryCard = (
+    <View style={styles.card}>
+      {/* Copy day button */}
+      <Pressable
+        onPress={handleCopyDay}
+        hitSlop={10}
+        style={styles.copyButton}
+      >
+        <Ionicons
+          name="copy-outline"
+          size={18}
+          color={theme.colors.textSecondary}
+        />
+      </Pressable>
+
+      <CalorieRing
+        consumed={totals.calories}
+        goal={settings.calorieGoal}
+        onEditPress={() => router.push('/calorie-settings')}
+      />
+
+      {/* Macro bars */}
+      <View style={styles.macroRow}>
+        <View style={styles.macroItem}>
+          <MacroBar
+            label="Carbs"
+            current={totals.carbs}
+            goal={settings.carbsGoal}
+            color={theme.colors.carbs}
+            unit="g"
+          />
+        </View>
+        <View style={styles.macroItem}>
+          <MacroBar
+            label="Fat"
+            current={totals.fat}
+            goal={settings.fatGoal}
+            color={theme.colors.fat}
+            unit="g"
+          />
+        </View>
+        <View style={styles.macroItem}>
+          <MacroBar
+            label="Protein"
+            current={totals.protein}
+            goal={settings.proteinGoal}
+            color={theme.colors.protein}
+            unit="g"
+            exceededColor={theme.colors.accent}
+          />
+        </View>
+      </View>
+
+      {/* Sodium & Sugar bars */}
+      <View style={styles.microRow}>
+        <View style={styles.microItem}>
+          <MacroBar
+            label="Sodium"
+            current={totals.sodium}
+            goal={settings.sodiumGoal}
+            color={theme.colors.sodium}
+            unit="mg"
+            warningColor={theme.colors.warning}
+          />
+        </View>
+        <View style={styles.microItem}>
+          <MacroBar
+            label="Sugar"
+            current={totals.sugar}
+            goal={settings.sugarGoal}
+            color={theme.colors.sugar}
+            unit="g"
+            warningColor={theme.colors.warning}
+            warningThreshold={1.25}
+          />
+        </View>
+      </View>
+    </View>
+  );
+
+  const mealsList = (
+    <>
+      {/* In two columns the heading is dropped so both columns start level */}
+      {!isWide && <Text style={styles.sectionTitle}>Daily meals</Text>}
+
+      {MEAL_TYPES.map((mealType) => (
+        <MealCategory
+          key={mealType}
+          mealType={mealType}
+          entries={dayData?.meals[mealType]?.entries ?? []}
+          onAddPress={() => handleAddPress(mealType)}
+          onEntryPress={(entry) => handleEntryPress(entry, mealType)}
+          onEntryLongPress={(entry) => handleEntryLongPress(entry, mealType)}
+        />
+      ))}
+    </>
+  );
+
   // ── Render ─────────────────────────────────────────────────────────────
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft} />
@@ -301,105 +406,40 @@ export default function DashboardScreen() {
         </View>
       </View>
 
-      <ScrollView
-        ref={scrollRef}
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
+      <View
+        style={styles.content}
+        onLayout={(e) => setContentWidth(e.nativeEvent.layout.width)}
       >
-        {/* ── Calorie ring + macros card ─────────────────────────────── */}
-        <View style={styles.card}>
-          {/* Copy day button */}
-          <Pressable
-            onPress={handleCopyDay}
-            hitSlop={10}
-            style={styles.copyButton}
+        {isWide ? (
+          <View style={styles.columns}>
+            <ScrollView
+              style={styles.summaryColumn}
+              contentContainerStyle={styles.columnContent}
+              showsVerticalScrollIndicator={false}
+            >
+              {summaryCard}
+            </ScrollView>
+            <ScrollView
+              ref={scrollRef}
+              style={styles.mealsColumn}
+              contentContainerStyle={styles.columnContent}
+              showsVerticalScrollIndicator={false}
+            >
+              {mealsList}
+            </ScrollView>
+          </View>
+        ) : (
+          <ScrollView
+            ref={scrollRef}
+            style={styles.scroll}
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
           >
-            <Ionicons
-              name="copy-outline"
-              size={18}
-              color={theme.colors.textSecondary}
-            />
-          </Pressable>
-
-          <CalorieRing
-            consumed={totals.calories}
-            goal={settings.calorieGoal}
-            onEditPress={() => router.push('/calorie-settings')}
-          />
-
-          {/* Macro bars */}
-          <View style={styles.macroRow}>
-            <View style={styles.macroItem}>
-              <MacroBar
-                label="Carbs"
-                current={totals.carbs}
-                goal={settings.carbsGoal}
-                color={theme.colors.carbs}
-                unit="g"
-              />
-            </View>
-            <View style={styles.macroItem}>
-              <MacroBar
-                label="Fat"
-                current={totals.fat}
-                goal={settings.fatGoal}
-                color={theme.colors.fat}
-                unit="g"
-              />
-            </View>
-            <View style={styles.macroItem}>
-              <MacroBar
-                label="Protein"
-                current={totals.protein}
-                goal={settings.proteinGoal}
-                color={theme.colors.protein}
-                unit="g"
-                exceededColor={theme.colors.accent}
-              />
-            </View>
-          </View>
-
-          {/* Sodium & Sugar bars */}
-          <View style={styles.microRow}>
-            <View style={styles.microItem}>
-              <MacroBar
-                label="Sodium"
-                current={totals.sodium}
-                goal={settings.sodiumGoal}
-                color={theme.colors.sodium}
-                unit="mg"
-                warningColor={theme.colors.warning}
-              />
-            </View>
-            <View style={styles.microItem}>
-              <MacroBar
-                label="Sugar"
-                current={totals.sugar}
-                goal={settings.sugarGoal}
-                color={theme.colors.sugar}
-                unit="g"
-                warningColor={theme.colors.warning}
-                warningThreshold={1.25}
-              />
-            </View>
-          </View>
-        </View>
-
-        {/* ── Daily meals ────────────────────────────────────────────── */}
-        <Text style={styles.sectionTitle}>Daily meals</Text>
-
-        {MEAL_TYPES.map((mealType) => (
-          <MealCategory
-            key={mealType}
-            mealType={mealType}
-            entries={dayData?.meals[mealType]?.entries ?? []}
-            onAddPress={() => handleAddPress(mealType)}
-            onEntryPress={(entry) => handleEntryPress(entry, mealType)}
-            onEntryLongPress={(entry) => handleEntryLongPress(entry, mealType)}
-          />
-        ))}
-      </ScrollView>
+            {summaryCard}
+            {mealsList}
+          </ScrollView>
+        )}
+      </View>
 
       {/* ── Modals / Sheets ──────────────────────────────────────────── */}
       <CalendarBottomSheet
@@ -439,6 +479,9 @@ export default function DashboardScreen() {
     </SafeAreaView>
   );
 }
+
+/** Minimum content width (points) at which the Tracker splits into two columns. */
+const WIDE_LAYOUT_MIN_WIDTH = 700;
 
 // ── Styles ───────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
@@ -482,6 +525,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
+  },
+  content: {
+    flex: 1,
+  },
+  columns: {
+    flex: 1,
+    flexDirection: 'row',
+    paddingHorizontal: theme.spacing.lg,
+    gap: theme.spacing.lg,
+  },
+  summaryColumn: {
+    flex: 5,
+  },
+  mealsColumn: {
+    flex: 6,
+  },
+  columnContent: {
+    paddingBottom: theme.spacing.lg,
   },
   scroll: {
     flex: 1,

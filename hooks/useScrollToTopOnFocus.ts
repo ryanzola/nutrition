@@ -8,10 +8,10 @@
 
 import { useCallback, useRef } from 'react';
 import { useFocusEffect } from 'expo-router';
-import type { ScrollView } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 
 export function useScrollToTopOnFocus() {
-  const ref = useRef<ScrollView>(null);
+  const ref = useRef<ScrollViewInstance>(null);
 
   useFocusEffect(
     useCallback(() => {

@@ -20,6 +20,7 @@ import {
   TextInput,
   Alert,
   View,
+  type TextInputInstance,
 } from 'react-native';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -182,7 +183,7 @@ export default function QuickAddModal({
       onRequestClose={onClose}
     >
       <SafeAreaProvider>
-      <SafeAreaView style={styles.screen} edges={['top']}>
+      <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -323,7 +324,7 @@ export default function QuickAddModal({
               >
                 <View style={styles.card}>
                   {FIELDS.map((field, index) => {
-                    const inputRef = React.createRef<TextInput>();
+                    const inputRef = React.createRef<TextInputInstance>();
                     return (
                     <View key={field.key}>
                       <Pressable

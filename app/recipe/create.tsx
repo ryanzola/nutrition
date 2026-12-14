@@ -154,7 +154,7 @@ export default function CreateRecipeScreen() {
 
   // ── Render ─────────────────────────────────────────────────────────────
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       {/* Header */}
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={12}>
@@ -255,7 +255,7 @@ export default function CreateRecipeScreen() {
       {/* Favorites Picker Modal */}
       {favPickerVisible && (
         <View style={styles.favOverlay}>
-          <SafeAreaView style={styles.favContainer} edges={['top']}>
+          <SafeAreaView style={styles.favContainer} edges={['top', 'left', 'right']}>
             <View style={styles.favHeader}>
               <Pressable onPress={() => setFavPickerVisible(false)} hitSlop={8}>
                 <Text style={styles.cancelText}>Cancel</Text>
