@@ -9,7 +9,7 @@
  * itself, so colours and helpers live inside the function.
  */
 
-import { Chart, HStack, Image, Link, Text, VStack, ZStack } from '@expo/ui/swift-ui';
+import { Chart, Circle, HStack, Image, Link, Text, VStack, ZStack } from '@expo/ui/swift-ui';
 import {
   background,
   containerBackground,
@@ -18,6 +18,7 @@ import {
   frame,
   lineLimit,
   fixedSize,
+  offset,
   shapes,
   widgetURL,
 } from '@expo/ui/swift-ui/modifiers';
@@ -65,10 +66,20 @@ const MacroWidget = (props: MacroWidgetProps, environment: WidgetEnvironment) =>
   const isMedium = environment.widgetFamily === 'systemMedium';
 
   // Concentric rings. Each ring is two donut charts stacked: a full dim track,
-  // and the progress arc on top with rounded ends (its remainder transparent).
+  // and the progress arc on top (its remainder transparent).
   const OUTER = isMedium ? 112 : 104;
   const THICKNESS = 10;
   const GAP = 2;
+
+  const cap = (color: string, x: number, y: number) => (
+    <Circle
+      modifiers={[
+        foregroundStyle(color),
+        frame({ width: THICKNESS, height: THICKNESS }),
+        offset({ x, y }),
+      ]}
+    />
+  );
 
   const rings = (
     <ZStack modifiers={[frame({ width: OUTER, height: OUTER })]}>
@@ -81,6 +92,11 @@ const MacroWidget = (props: MacroWidgetProps, environment: WidgetEnvironment) =>
           opacity: 1,
         };
         const size = frame({ width: diameter, height: diameter });
+        // Round end caps are drawn as circles on the ring's centre line, so
+        // every ring gets the same cap whatever its radius. (The chart's own
+        // corner radius flattens on the tighter inner rings.)
+        const mid = diameter / 2 - THICKNESS / 2;
+        const angle = done * 2 * Math.PI;
         return (
           <ZStack key={m.unit} modifiers={[size]}>
             <Chart
@@ -100,10 +116,12 @@ const MacroWidget = (props: MacroWidgetProps, environment: WidgetEnvironment) =>
                   { x: 'done', y: done, color: m.color },
                   { x: 'rest', y: 1 - done, color: '#00000000' },
                 ]}
-                pieStyle={{ ...pieStyle, cornerRadius: done < 1 ? THICKNESS / 2 : 0 }}
+                pieStyle={{ ...pieStyle, cornerRadius: 0 }}
                 modifiers={[size]}
               />
             )}
+            {done > 0 && done < 1 && cap(m.color, 0, -mid)}
+            {done > 0 && done < 1 && cap(m.color, mid * Math.sin(angle), -mid * Math.cos(angle))}
           </ZStack>
         );
       })}

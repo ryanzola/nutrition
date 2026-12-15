@@ -9,7 +9,10 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.ryanzola.nutritiontracker"
+      "bundleIdentifier": "com.ryanzola.nutritiontracker",
+      "infoPlist": {
+        "CFBundleDisplayName": "Nutrition"
+      }
     },
     "android": {
       "adaptiveIcon": {
