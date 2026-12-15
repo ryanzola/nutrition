@@ -1,11 +1,13 @@
 <div align="center">
 
-# 🥗 NutritionTracker
+<img src="assets/images/icon.png" alt="NutritionTracker app icon" width="120" />
+
+# NutritionTracker
 
 **A sleek, mobile-first calorie & macro tracker built for iOS**
 
-[![React Native](https://img.shields.io/badge/React_Native-0.85-61DAFB?style=for-the-badge&logo=react&logoColor=white)](https://reactnative.dev/)
-[![Expo](https://img.shields.io/badge/Expo_SDK_56-000020?style=for-the-badge&logo=expo&logoColor=white)](https://expo.dev/)
+[![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB?style=for-the-badge&logo=react&logoColor=white)](https://reactnative.dev/)
+[![Expo](https://img.shields.io/badge/Expo_SDK_58-000020?style=for-the-badge&logo=expo&logoColor=white)](https://expo.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Firebase](https://img.shields.io/badge/Firebase-12.13-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com/)
 
@@ -16,7 +18,7 @@
 ---
 
 *Track calories, macros, sodium & sugar with a beautiful dark-mode interface.*
-*Built for personal use on iPhone.*
+*Built for personal use on iPhone, including the foldable iPhone Duo.*
 
 </div>
 
@@ -34,7 +36,7 @@
 - Sodium & sugar micro-nutrient tracking
 - Date navigation with calendar bottom sheet
 - Share/copy daily summary with macro analysis
-- Floating pill tab bar (Tracker / Weight / Settings)
+- System tab bar (Tracker / Weight / Settings)
 
 </td>
 <td width="50%">
@@ -107,6 +109,28 @@
 
 </td>
 </tr>
+<tr>
+<td colspan="2">
+
+### iPhone Duo Support
+- Content respects the side safe area, so nothing sits under the vertical status bar and Dynamic Island
+- System tab bar moves into the side gutter as a vertical bar, closed and open
+- Tracker splits into two columns on the open screen (summary left, meals right) and returns to one column when closed
+- Layout follows the width the app is actually given, not the device model or orientation, so it adapts live as the phone folds
+
+</td>
+</tr>
+<tr>
+<td colspan="2">
+
+### Home Screen Widget
+- Calories, carbs, fat and protein as concentric rings, in the style of the Fitness rings, with `value/goal` lines in matching colours
+- Small and medium sizes; the medium one adds two buttons: **+** opens add-food for the meal that fits the time of day, and the scale opens the Weight tab
+- Updates whenever you log food in the app, and resets itself at midnight without the app being opened
+- Written in TypeScript with `expo-widgets`, so it survives regenerating the iOS project
+
+</td>
+</tr>
 </table>
 
 ---
@@ -167,8 +191,8 @@ nutrition/
 ├── app/                          # Expo Router screens
 │   ├── _layout.tsx               # Root stack layout (SafeArea + AppProvider)
 │   ├── (tabs)/                   # Bottom tab group
-│   │   ├── _layout.tsx           # Tab layout (floating pill bar)
-│   │   ├── index.tsx             # Tracker (calorie ring, macros, meals)
+│   │   ├── _layout.tsx           # Tab layout (system tab bar via native tabs)
+│   │   ├── index.tsx             # Tracker (calorie ring, macros, meals; two columns when wide)
 │   │   ├── weight.tsx            # Weigh-in logging + trend chart
 │   │   └── settings.tsx          # Settings hub
 │   ├── trends.tsx                # Weekly/monthly intake vs maintenance
@@ -190,7 +214,7 @@ nutrition/
 │   ├── QuickAddModal.tsx         # Dual-mode: Create Food / Add Food
 │   ├── RecipeDetailModal.tsx     # Recipe ingredients & actions
 │   ├── WeightChart.tsx           # Time-scaled SVG weight line chart
-│   └── FloatingTabBar.tsx        # Pill-style bottom tab bar
+│   └── FloatingTabBar.tsx        # Pill-style bottom tab bar (unused; replaced by native tabs)
 ├── context/
 │   └── AppContext.tsx            # Global state provider
 ├── hooks/
@@ -203,6 +227,7 @@ nutrition/
 │   ├── useTrends.ts              # Weekly/monthly intake aggregation
 │   ├── useWeights.ts             # Weigh-in subscription + logging
 │   ├── useScrollToTopOnFocus.ts  # Reset tab scroll on focus
+│   ├── useWidgetSync.ts          # Pushes today's totals to the Home Screen widget
 │   └── useSearch.ts              # Search over your own foods
 ├── services/
 │   ├── auth.ts                   # Auth state management
@@ -212,6 +237,13 @@ nutrition/
 │   └── defaults.ts               # Default goals & meal config
 ├── types/
 │   └── index.ts                  # TypeScript interfaces
+├── widgets/
+│   └── MacroWidget.tsx           # Home Screen widget (rings + quick actions)
+├── plugins/
+│   └── withPodDeploymentTarget.js # Raises pod deployment targets for Xcode 27
+├── assets/images/
+│   ├── icon.svg                  # App icon source (carrot on white)
+│   └── icon.png                  # Rendered 1024×1024 icon
 └── firebase.ts                   # Firebase initialization
 ```
 
@@ -255,7 +287,7 @@ Totals are computed at write time: macro × servings for each entry.
 
 - **Node.js** ≥ 20.x
 - **Expo CLI** (`npx expo`)
-- **iOS Simulator** or **Expo Go** on iPhone
+- **Xcode 27** with an iOS 27 simulator or a connected iPhone (Expo SDK 58 is the first SDK that supports the scene-based lifecycle iOS 27 requires)
 
 ### Installation
 
@@ -267,9 +299,22 @@ cd nutrition
 # Install dependencies
 npm install
 
-# Start the dev server
-npx expo start --ios
+# Build and run on a simulator or connected device
+npx expo run:ios
 ```
+
+### App Icon
+
+The icon is drawn in `assets/images/icon.svg`. After editing it, re-render the PNG and regenerate the native project:
+
+```bash
+rsvg-convert -w 1024 -h 1024 assets/images/icon.svg -o assets/images/icon.png
+npx expo prebuild -p ios
+```
+
+### Home Screen Widget
+
+The widget shares data with the app through the App Group `group.com.ryanzola.nutritiontracker`. To build for a device, open `ios/NutritionTracker.xcworkspace`, and under **Signing & Capabilities** pick your team for both the `NutritionTracker` and `ExpoWidgetsTarget` targets. The team is not stored in `app.json`, so repeat this after `npx expo prebuild --clean`.
 
 ### Firebase Setup
 
@@ -310,6 +355,10 @@ service cloud.firestore {
 - [x] Daily weight tracking with trend chart
 - [x] Bottom tab navigation (Tracker / Weight / Settings)
 - [x] AI-digestible clipboard reports (trends + weight)
+- [x] Expo SDK 58 / iOS 27 support
+- [x] iPhone Duo support (side safe area, gutter tab bar, two-column Tracker)
+- [x] Custom app icon
+- [x] Home Screen widget with macro rings and quick actions
 - [ ] Recipe editing ([#8](https://github.com/ryanzola/nutrition/issues/8))
 - [ ] Barcode scanning ([#7](https://github.com/ryanzola/nutrition/issues/7))
 

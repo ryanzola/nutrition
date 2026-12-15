@@ -36,7 +36,26 @@
         }
       ],
       "expo-web-browser",
-      "./plugins/withPodDeploymentTarget"
+      "./plugins/withPodDeploymentTarget",
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "MacroWidget",
+              "displayName": "Macros",
+              "description": "Today's calories and macros at a glance.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium"
+                ],
+                "initialLayout": "./widgets/MacroWidget.tsx"
+              }
+            }
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
