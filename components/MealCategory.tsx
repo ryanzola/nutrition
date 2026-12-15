@@ -33,10 +33,10 @@ interface MealCategoryProps {
 // ── Icon colour per meal type ──────────────────────────────────────────────
 
 const ICON_COLORS: Record<MealType, string> = {
-  breakfast: '#FBBF24', // amber / sunny
-  lunch: '#4ADE80',     // green
-  dinner: '#818CF8',    // indigo
-  snacks: '#FB923C',    // orange
+  breakfast: '#FDE400', // yellow / sunny
+  lunch: '#00DF00',     // green
+  dinner: '#00BFE4',    // teal
+  snacks: '#FF6320',    // orange
 };
 
 // ── Component ──────────────────────────────────────────────────────────────

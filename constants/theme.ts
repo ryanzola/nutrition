@@ -25,25 +25,25 @@ export const theme = {
     /** Tertiary / dimmest text */
     textTertiary: '#636366',
 
-    /** Calories — green ring fill */
-    calories: '#4ADE80',
-    /** Carbs — blue */
-    carbs: '#60A5FA',
-    /** Fat — orange */
-    fat: '#FB923C',
+    /** Calories — red ring fill */
+    calories: '#F60000',
+    /** Carbs — green */
+    carbs: '#00DF00',
+    /** Fat — teal */
+    fat: '#00BFE4',
     /** Protein — purple */
-    protein: '#A78BFA',
+    protein: '#A78AE7',
     /** Sodium — pink */
-    sodium: '#F472B6',
-    /** Sugar — amber */
-    sugar: '#FBBF24',
+    sodium: '#E886E6',
+    /** Sugar — yellow */
+    sugar: '#FDE400',
 
     /** Primary accent (green) */
-    accent: '#4ADE80',
+    accent: '#00DF00',
     /** Warning / caution (yellow) */
-    warning: '#FACC15',
+    warning: '#FDE400',
     /** Destructive / delete actions */
-    danger: '#EF4444',
+    danger: '#F60000',
   },
 
   // ── Spacing ───────────────────────────────────────────────────────────

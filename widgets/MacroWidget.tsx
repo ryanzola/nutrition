@@ -54,10 +54,10 @@ const MacroWidget = (props: MacroWidgetProps, environment: WidgetEnvironment) =>
 
   // Outermost ring first. `track` is the same hue at low opacity.
   const METRICS = [
-    { unit: 'CAL', value: props.calories, goal: props.calorieGoal, color: '#4ADE80', track: '#4ADE8038' },
-    { unit: 'CARBS', value: props.carbs, goal: props.carbsGoal, color: '#60A5FA', track: '#60A5FA38' },
-    { unit: 'FAT', value: props.fat, goal: props.fatGoal, color: '#FB923C', track: '#FB923C38' },
-    { unit: 'PROTEIN', value: props.protein, goal: props.proteinGoal, color: '#A78BFA', track: '#A78BFA38' },
+    { unit: 'CAL', value: props.calories, goal: props.calorieGoal, color: '#F60000', track: '#F6000038', text: '#FA114F' },
+    { unit: 'CARBS', value: props.carbs, goal: props.carbsGoal, color: '#00DF00', track: '#00DF0038', text: '#A6FF00' },
+    { unit: 'FAT', value: props.fat, goal: props.fatGoal, color: '#00BFE4', track: '#00BFE438', text: '#00FFF6' },
+    { unit: 'PROTEIN', value: props.protein, goal: props.proteinGoal, color: '#A78AE7', track: '#A78AE738', text: '#A78AE7' },
   ];
 
   const fraction = (value: number, goal: number) =>
@@ -133,7 +133,7 @@ const MacroWidget = (props: MacroWidgetProps, environment: WidgetEnvironment) =>
       <Text
         modifiers={[
           font({ size, weight: 'semibold', design: 'rounded' }),
-          foregroundStyle(m.color),
+          foregroundStyle(m.text),
           lineLimit(1),
           fixedSize(),
         ]}
@@ -143,7 +143,7 @@ const MacroWidget = (props: MacroWidgetProps, environment: WidgetEnvironment) =>
       <Text
         modifiers={[
           font({ size: size * 0.62, weight: 'bold', design: 'rounded' }),
-          foregroundStyle(m.color),
+          foregroundStyle(m.text),
           lineLimit(1),
           fixedSize(),
         ]}
@@ -174,7 +174,7 @@ const MacroWidget = (props: MacroWidgetProps, environment: WidgetEnvironment) =>
 
   const actions = (
     <VStack spacing={10}>
-      {actionButton(QUICK_ADD_URL, 'plus', '#4ADE80', '#4ADE8030')}
+      {actionButton(QUICK_ADD_URL, 'plus', '#00DF00', '#00DF0030')}
       {actionButton(WEIGHT_URL, 'scalemass', '#FFFFFF', '#FFFFFF24')}
     </VStack>
   );
