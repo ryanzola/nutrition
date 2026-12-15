@@ -11,7 +11,8 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.ryanzola.nutritiontracker",
       "infoPlist": {
-        "CFBundleDisplayName": "Nutrition"
+        "CFBundleDisplayName": "Nutrition",
+        "CFBundleName": "Nutrition"
       }
     },
     "android": {
