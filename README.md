@@ -205,7 +205,7 @@ nutrition/
 │       ├── index.tsx             # Recipe list
 │       └── create.tsx            # Recipe builder
 ├── components/                   # Reusable UI components
-│   ├── CalorieRing.tsx           # Animated SVG circular progress
+│   ├── MacroRings.tsx            # Fitness-style rings for calories and macros
 │   ├── MacroBar.tsx              # Horizontal progress bar
 │   ├── MealCategory.tsx          # Meal section card
 │   ├── FoodEntryRow.tsx          # Individual food item row

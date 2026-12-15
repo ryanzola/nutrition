@@ -29,7 +29,7 @@ import { theme } from '@/constants/theme';
 import { MEAL_TYPES, MEAL_LABELS } from '@/constants/defaults';
 import type { MealType, FoodEntry } from '@/types';
 
-import CalorieRing from '@/components/CalorieRing';
+import MacroRings from '@/components/MacroRings';
 import MacroBar from '@/components/MacroBar';
 import MealCategory from '@/components/MealCategory';
 import CalendarBottomSheet from '@/components/CalendarBottomSheet';
@@ -278,43 +278,42 @@ export default function DashboardScreen() {
         />
       </Pressable>
 
-      <CalorieRing
-        consumed={totals.calories}
-        goal={settings.calorieGoal}
-        onEditPress={() => router.push('/calorie-settings')}
+      <MacroRings
+        metrics={[
+          {
+            label: 'Calories',
+            unit: 'CAL',
+            current: totals.calories,
+            goal: settings.calorieGoal,
+            color: theme.colors.calories,
+            textColor: theme.colors.caloriesText,
+          },
+          {
+            label: 'Carbs',
+            unit: 'G',
+            current: totals.carbs,
+            goal: settings.carbsGoal,
+            color: theme.colors.carbs,
+            textColor: theme.colors.carbsText,
+          },
+          {
+            label: 'Fat',
+            unit: 'G',
+            current: totals.fat,
+            goal: settings.fatGoal,
+            color: theme.colors.fat,
+            textColor: theme.colors.fatText,
+          },
+          {
+            label: 'Protein',
+            unit: 'G',
+            current: totals.protein,
+            goal: settings.proteinGoal,
+            color: theme.colors.protein,
+            textColor: theme.colors.proteinText,
+          },
+        ]}
       />
-
-      {/* Macro bars */}
-      <View style={styles.macroRow}>
-        <View style={styles.macroItem}>
-          <MacroBar
-            label="Carbs"
-            current={totals.carbs}
-            goal={settings.carbsGoal}
-            color={theme.colors.carbs}
-            unit="g"
-          />
-        </View>
-        <View style={styles.macroItem}>
-          <MacroBar
-            label="Fat"
-            current={totals.fat}
-            goal={settings.fatGoal}
-            color={theme.colors.fat}
-            unit="g"
-          />
-        </View>
-        <View style={styles.macroItem}>
-          <MacroBar
-            label="Protein"
-            current={totals.protein}
-            goal={settings.proteinGoal}
-            color={theme.colors.protein}
-            unit="g"
-            exceededColor={theme.colors.accent}
-          />
-        </View>
-      </View>
 
       {/* Sodium & Sugar bars */}
       <View style={styles.microRow}>
@@ -563,15 +562,6 @@ const styles = StyleSheet.create({
     right: theme.spacing.md,
     zIndex: 1,
     padding: theme.spacing.xs,
-  },
-  macroRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: theme.spacing.xxl,
-    gap: theme.spacing.md,
-  },
-  macroItem: {
-    flex: 1,
   },
   microRow: {
     flexDirection: 'row',

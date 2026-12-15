@@ -33,10 +33,16 @@ export const theme = {
     fat: '#00BFE4',
     /** Protein — purple */
     protein: '#A78AE7',
-    /** Sodium — pink */
-    sodium: '#E886E6',
+    /** Sodium — orange */
+    sodium: '#FF6320',
     /** Sugar — yellow */
     sugar: '#FDE400',
+
+    /** Brighter shades for coloured value text, as Fitness pairs with its rings */
+    caloriesText: '#FA114F',
+    carbsText: '#A6FF00',
+    fatText: '#00FFF6',
+    proteinText: '#A78AE7',
 
     /** Primary accent (green) */
     accent: '#00DF00',
