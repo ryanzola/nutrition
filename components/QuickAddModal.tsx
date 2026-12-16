@@ -43,6 +43,12 @@ interface QuickAddModalProps {
   isFavorited?: boolean;
   /** Called when the heart icon is tapped. */
   onToggleFavorite?: () => void;
+  /** Label for the submit button (defaults to "Add"). */
+  submitLabel?: string;
+  /** Show the full editable form even when values are pre-filled, to edit a saved food. */
+  editable?: boolean;
+  /** Title of the full form (defaults to "Create Food"). */
+  formTitle?: string;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -90,10 +96,13 @@ export default function QuickAddModal({
   initialValues,
   isFavorited = false,
   onToggleFavorite,
+  submitLabel = 'Add',
+  editable = false,
+  formTitle = 'Create Food',
 }: QuickAddModalProps) {
   const [form, setForm] = useState<Record<string, string>>({});
 
-  const isPreFilled = !!initialValues?.name;
+  const isPreFilled = !!initialValues?.name && !editable;
 
   // Reset / pre-fill form when visibility or initialValues change
   useEffect(() => {
@@ -285,7 +294,7 @@ export default function QuickAddModal({
                     pressed && styles.addButtonPressed,
                   ]}
                 >
-                  <Text style={styles.addButtonText}>Add</Text>
+                  <Text style={styles.addButtonText}>{submitLabel}</Text>
                 </Pressable>
               </View>
             </>
@@ -300,7 +309,7 @@ export default function QuickAddModal({
                   <Text style={styles.cancelText}>Cancel</Text>
                 </Pressable>
 
-                <Text style={styles.headerTitle}>Create Food</Text>
+                <Text style={styles.headerTitle}>{formTitle}</Text>
 
                 <View style={styles.headerRight}>
                   <Pressable onPress={handleAdd} hitSlop={8} disabled={!canSubmit}>
@@ -310,7 +319,7 @@ export default function QuickAddModal({
                         !canSubmit && styles.addTextDisabled,
                       ]}
                     >
-                      Add
+                      {submitLabel}
                     </Text>
                   </Pressable>
                 </View>

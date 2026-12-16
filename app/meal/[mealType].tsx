@@ -13,7 +13,9 @@ import {
   ScrollView,
   Pressable,
   StyleSheet,
+  ActionSheetIOS,
   Alert,
+  Platform,
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -27,12 +29,13 @@ import { useRecipes } from '@/hooks/useRecipes';
 import { useFavorites } from '@/hooks/useFavorites';
 import { useSearch } from '@/hooks/useSearch';
 import { useRecentFoods } from '@/hooks/useRecentFoods';
-import { addRecentFood } from '@/services/firestore';
+import { addRecentFood, foodKey } from '@/services/firestore';
 import { theme } from '@/constants/theme';
 import type { MealType, FoodEntry, FavoriteFood, Recipe, RecentFood, SearchResult } from '@/types';
 
 import QuickAddModal from '@/components/QuickAddModal';
 import RecipeDetailModal from '@/components/RecipeDetailModal';
+import SwipeableFoodRow from '@/components/SwipeableFoodRow';
 import AddedFoodSheet, { ADDED_FOOD_BAR_HEIGHT, type QueuedFood } from '@/components/AddedFoodSheet';
 
 type NewEntry = Omit<FoodEntry, 'id' | 'createdAt'>;
@@ -77,8 +80,9 @@ export default function MealScreen() {
   const { uid, selectedDate } = useApp();
   const { dayData, addEntry, addEntries } = useDay(uid, selectedDate);
   const { recipes, archiveRecipe } = useRecipes(uid);
-  const { favorites, isFavorited, toggleFavorite, markFavoriteUsed } = useFavorites(uid);
-  const { recentFoods } = useRecentFoods(uid);
+  const { favorites, isFavorited, toggleFavorite, markFavoriteUsed, removeFavorite, updateFavorite } =
+    useFavorites(uid);
+  const { recentFoods, removeRecentFood, editRecentFood } = useRecentFoods(uid);
 
   const [quickAddVisible, setQuickAddVisible] = useState(false);
   const [selectedFavorite, setSelectedFavorite] = useState<FavoriteFood | null>(null);
@@ -92,14 +96,10 @@ export default function MealScreen() {
   const [logging, setLogging] = useState(false);
   const isQueued = useCallback((key: string) => queue.some((q) => q.key === key), [queue]);
 
-  /** Tap + on a row: add it to the tray, or take it back out if it's already there. */
-  const toggleQueued = useCallback((key: string, entry: NewEntry) => {
+  /** Swipe-to-add: put it in the tray, leaving it there if it's already added. */
+  const addQueued = useCallback((key: string, entry: NewEntry) => {
     Haptics.selectionAsync().catch(() => {});
-    setQueue((prev) =>
-      prev.some((q) => q.key === key)
-        ? prev.filter((q) => q.key !== key)
-        : [...prev, { key, entry }],
-    );
+    setQueue((prev) => (prev.some((q) => q.key === key) ? prev : [...prev, { key, entry }]));
   }, []);
 
   const removeQueued = useCallback((key: string) => {
@@ -153,10 +153,11 @@ export default function MealScreen() {
   }, [queue, logging, addEntries, mealType, uid, markFavoriteUsed, allowLeaving]);
 
   // Debounced search over the user's own foods
-  const { sections, isLoading: isSearching, hasResults } = useSearch(
+  const { sections, isLoading: isSearching, hasResults, hideFromSearch } = useSearch(
     uid,
     searchQuery,
     favorites,
+    recentFoods,
   );
   const isSearchActive = searchQuery.trim().length >= 2 && activeTab === 'recent';
 
@@ -246,6 +247,157 @@ export default function MealScreen() {
       setQuickAddVisible(true);
     },
     [],
+  );
+
+  // ── Swipe actions: edit / delete a saved food ──────────────────────────
+  // `editTarget` outlives `editOpen` so the form keeps its contents while it closes.
+  const [editTarget, setEditTarget] = useState<
+    { kind: 'recent'; food: RecentFood } | { kind: 'favorite'; food: FavoriteFood } | null
+  >(null);
+  const [editOpen, setEditOpen] = useState(false);
+
+  const openFoodEditor = useCallback((target: NonNullable<typeof editTarget>) => {
+    setEditTarget(target);
+    setEditOpen(true);
+  }, []);
+
+  const handleSaveFoodEdit = useCallback(
+    (values: NewEntry) => {
+      setEditOpen(false);
+      if (!editTarget) return;
+      // The same food can be saved as both a recent and a favorite: an edit
+      // (a corrected name or macro) applies to both copies.
+      const oldKey = foodKey(editTarget.food.name);
+      const recent =
+        editTarget.kind === 'recent'
+          ? editTarget.food
+          : recentFoods.find((r) => foodKey(r.name) === oldKey);
+      const fav =
+        editTarget.kind === 'favorite'
+          ? editTarget.food
+          : favorites.find((f) => foodKey(f.name) === oldKey);
+      const saves: Promise<unknown>[] = [];
+      if (recent) {
+        // Editing from Favorites leaves the recent's last-used amount alone
+        const servings = editTarget.kind === 'recent' ? values.servings : recent.servings;
+        saves.push(editRecentFood(recent, { ...values, servings }));
+      }
+      // Favorites don't keep a serving count: they always start at 1
+      if (fav) saves.push(updateFavorite(fav, { ...values, servings: undefined }));
+      // After a rename, past days still hold the old name: keep it out of search
+      if (foodKey(values.name) !== oldKey) saves.push(hideFromSearch(editTarget.food.name));
+      Promise.all(saves).catch(() =>
+        Alert.alert('Error', 'Could not save your changes. Please try again.'),
+      );
+    },
+    [editTarget, recentFoods, favorites, editRecentFood, updateFavorite, hideFromSearch],
+  );
+
+  /**
+   * Delete a food for good: off favorites and recents, and out of search.
+   * The days it was logged on are not touched.
+   */
+  const handleDeleteFood = useCallback(
+    (name: string) => {
+      const key = foodKey(name);
+      Alert.alert(
+        'Delete Food',
+        `Delete "${name}"? It will be removed from your recents, favorites and search. Days you already logged it on are not changed.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: () => {
+              const fav = favorites.find((f) => foodKey(f.name) === key);
+              const recent = recentFoods.find((r) => foodKey(r.name) === key);
+              Promise.all([
+                fav ? removeFavorite(fav.id) : null,
+                recent ? removeRecentFood(recent.id) : null,
+                hideFromSearch(name),
+              ]).catch(() => {
+                Alert.alert('Error', 'Could not delete this food. Please try again.');
+              });
+            },
+          },
+        ],
+      );
+    },
+    [favorites, recentFoods, removeFavorite, removeRecentFood, hideFromSearch],
+  );
+
+  const handleDeleteRecipe = useCallback(
+    (recipe: Recipe) => {
+      Alert.alert(
+        'Delete Recipe',
+        `Delete "${recipe.name}"? It will be removed from your recipes, recents and search. Days you already logged it on are not changed.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: () => {
+              // A logged recipe is also a recent food under the same name
+              const key = foodKey(recipe.name);
+              const recent = recentFoods.find((r) => foodKey(r.name) === key);
+              Promise.all([
+                archiveRecipe(recipe.id),
+                recent ? removeRecentFood(recent.id) : null,
+                hideFromSearch(recipe.name),
+              ]).catch(() => {
+                Alert.alert('Error', 'Could not delete this recipe. Please try again.');
+              });
+            },
+          },
+        ],
+      );
+    },
+    [archiveRecipe, recentFoods, removeRecentFood, hideFromSearch],
+  );
+
+  /** The "…" menu on a row (also on long-press): the same actions as swiping it. */
+  const showRowMenu = useCallback(
+    (row: {
+      name: string;
+      queueKey: string;
+      onAdd: () => void;
+      onEdit?: () => void;
+      onDelete?: () => void;
+    }) => {
+      const queued = queue.some((q) => q.key === row.queueKey);
+      const addLabel = queued ? 'Remove from Added Food' : 'Add';
+      const toggleAdded = queued ? () => removeQueued(row.queueKey) : row.onAdd;
+
+      // A food found only in the log history has nothing saved to edit
+      const actions: { text: string; onPress: () => void; destructive?: boolean }[] = [
+        { text: addLabel, onPress: toggleAdded },
+      ];
+      if (row.onEdit) actions.push({ text: 'Edit', onPress: row.onEdit });
+      if (row.onDelete) actions.push({ text: 'Delete', onPress: row.onDelete, destructive: true });
+
+      if (Platform.OS === 'ios') {
+        const destructive = actions.findIndex((a) => a.destructive);
+        ActionSheetIOS.showActionSheetWithOptions(
+          {
+            title: row.name,
+            options: [...actions.map((a) => a.text), 'Cancel'],
+            destructiveButtonIndex: destructive >= 0 ? destructive : undefined,
+            cancelButtonIndex: actions.length,
+          },
+          (idx) => actions[idx]?.onPress(),
+        );
+      } else {
+        Alert.alert(row.name, undefined, [
+          ...actions.map((a) => ({
+            text: a.text,
+            onPress: a.onPress,
+            style: a.destructive ? ('destructive' as const) : ('default' as const),
+          })),
+          { text: 'Cancel', style: 'cancel' as const },
+        ]);
+      }
+    },
+    [queue, removeQueued],
   );
 
   // Filter items by search query
@@ -382,28 +534,63 @@ export default function MealScreen() {
             sections.map((section) => (
               <View key={section.title}>
                 <Text style={styles.sectionHeader}>{section.title}</Text>
-                {section.data.map((result, idx) => (
-                  <Pressable
-                    key={`${result.source}-${result.name}-${idx}`}
-                    style={styles.foodRow}
-                    onPress={() => handleAddSearchResult(result)}
-                  >
-                    <View style={styles.foodRowLeft}>
-                      <Text style={styles.foodName} numberOfLines={1}>
-                        {result.name}
-                      </Text>
-                      <Text style={styles.foodMeta}>
-                        {result.calories} Cal · {result.protein}g P · {result.carbs}g C ·{' '}
-                        {result.fat}g F
-                        {result.brand ? ` · ${result.brand}` : ''}
-                      </Text>
-                    </View>
-                    <QueueButton
-                      queued={isQueued(`item:${result.name}`)}
-                      onPress={() => toggleQueued(`item:${result.name}`, toEntry(result))}
-                    />
-                  </Pressable>
-                ))}
+                {section.data.map((result, idx) => {
+                  // A result is a saved food when it matches a favorite or a
+                  // recent (favorites win, as they do in the search itself)
+                  const key = foodKey(result.name);
+                  const fav = favorites.find((f) => foodKey(f.name) === key);
+                  const recent = fav
+                    ? undefined
+                    : recentFoods.find((r) => foodKey(r.name) === key);
+                  const queueKey = `item:${result.name}`;
+                  const row = fav
+                    ? {
+                        name: result.name,
+                        queueKey,
+                        onAdd: () => addQueued(queueKey, toEntry({ ...fav, servings: undefined })),
+                        onEdit: () => openFoodEditor({ kind: 'favorite', food: fav }),
+                        onDelete: () => handleDeleteFood(fav.name),
+                      }
+                    : recent
+                      ? {
+                          name: result.name,
+                          queueKey,
+                          onAdd: () => addQueued(queueKey, toEntry(recent)),
+                          onEdit: () => openFoodEditor({ kind: 'recent', food: recent }),
+                          onDelete: () => handleDeleteFood(recent.name),
+                        }
+                      : {
+                          name: result.name,
+                          queueKey,
+                          onAdd: () => addQueued(queueKey, toEntry(result)),
+                          // Nothing saved to edit, but it can still be deleted from search
+                          onDelete: () => handleDeleteFood(result.name),
+                        };
+                  return (
+                    <SwipeableFoodRow key={`${result.source}-${result.name}-${idx}`} {...row}>
+                      <Pressable
+                        style={styles.foodRow}
+                        onPress={() => handleAddSearchResult(result)}
+                        onLongPress={() => showRowMenu(row)}
+                      >
+                        <View style={styles.foodRowLeft}>
+                          <Text style={styles.foodName} numberOfLines={1}>
+                            {result.name}
+                          </Text>
+                          <Text style={styles.foodMeta}>
+                            {result.calories} Cal · {result.protein}g P · {result.carbs}g C ·{' '}
+                            {result.fat}g F
+                            {result.brand ? ` · ${result.brand}` : ''}
+                          </Text>
+                        </View>
+                        <RowMenuButton
+                          queued={isQueued(queueKey)}
+                          onPress={() => showRowMenu(row)}
+                        />
+                      </Pressable>
+                    </SwipeableFoodRow>
+                  );
+                })}
               </View>
             ))
           )
@@ -421,25 +608,33 @@ export default function MealScreen() {
               </Text>
             </View>
           ) : (
-            filteredRecent.map((entry) => (
-              <Pressable
-                key={entry.id}
-                style={styles.foodRow}
-                onPress={() => handleReAddEntry(entry)}
-              >
-                <View style={styles.foodRowLeft}>
-                  <Text style={styles.foodName}>{entry.name}</Text>
-                  <Text style={styles.foodMeta}>
-                    {entry.calories} Cal · {entry.protein}g P · {entry.carbs}g C ·{' '}
-                    {entry.fat}g F
-                  </Text>
-                </View>
-                <QueueButton
-                  queued={isQueued(`item:${entry.name}`)}
-                  onPress={() => toggleQueued(`item:${entry.name}`, toEntry(entry))}
-                />
-              </Pressable>
-            ))
+            filteredRecent.map((entry) => {
+              const row = {
+                name: entry.name,
+                queueKey: `item:${entry.name}`,
+                onAdd: () => addQueued(`item:${entry.name}`, toEntry(entry)),
+                onEdit: () => openFoodEditor({ kind: 'recent', food: entry }),
+                onDelete: () => handleDeleteFood(entry.name),
+              };
+              return (
+                <SwipeableFoodRow key={entry.id} {...row}>
+                  <Pressable
+                    style={styles.foodRow}
+                    onPress={() => handleReAddEntry(entry)}
+                    onLongPress={() => showRowMenu(row)}
+                  >
+                    <View style={styles.foodRowLeft}>
+                      <Text style={styles.foodName}>{entry.name}</Text>
+                      <Text style={styles.foodMeta}>
+                        {entry.calories} Cal · {entry.protein}g P · {entry.carbs}g C ·{' '}
+                        {entry.fat}g F
+                      </Text>
+                    </View>
+                    <RowMenuButton queued={isQueued(row.queueKey)} onPress={() => showRowMenu(row)} />
+                  </Pressable>
+                </SwipeableFoodRow>
+              );
+            })
           )
         ) : activeTab === 'favorites' ? (
           filteredFavorites.length === 0 ? (
@@ -455,28 +650,35 @@ export default function MealScreen() {
               </Text>
             </View>
           ) : (
-            filteredFavorites.map((fav) => (
-              <Pressable
-                key={fav.id}
-                style={styles.foodRow}
-                onPress={() => handleAddFavoriteToMeal(fav)}
-              >
-                <View style={styles.foodRowLeft}>
-                  <Text style={styles.foodName}>{fav.name}</Text>
-                  <Text style={styles.foodMeta}>
-                    {fav.calories} Cal · {fav.protein}g P · {fav.carbs}g C ·{' '}
-                    {fav.fat}g F
-                  </Text>
-                </View>
-                <QueueButton
-                  queued={isQueued(`item:${fav.name}`)}
-                  // Favorites always start at 1 serving
-                  onPress={() =>
-                    toggleQueued(`item:${fav.name}`, toEntry({ ...fav, servings: undefined }))
-                  }
-                />
-              </Pressable>
-            ))
+            filteredFavorites.map((fav) => {
+              const row = {
+                name: fav.name,
+                queueKey: `item:${fav.name}`,
+                // Favorites always start at 1 serving
+                onAdd: () =>
+                  addQueued(`item:${fav.name}`, toEntry({ ...fav, servings: undefined })),
+                onEdit: () => openFoodEditor({ kind: 'favorite', food: fav }),
+                onDelete: () => handleDeleteFood(fav.name),
+              };
+              return (
+                <SwipeableFoodRow key={fav.id} {...row}>
+                  <Pressable
+                    style={styles.foodRow}
+                    onPress={() => handleAddFavoriteToMeal(fav)}
+                    onLongPress={() => showRowMenu(row)}
+                  >
+                    <View style={styles.foodRowLeft}>
+                      <Text style={styles.foodName}>{fav.name}</Text>
+                      <Text style={styles.foodMeta}>
+                        {fav.calories} Cal · {fav.protein}g P · {fav.carbs}g C ·{' '}
+                        {fav.fat}g F
+                      </Text>
+                    </View>
+                    <RowMenuButton queued={isQueued(row.queueKey)} onPress={() => showRowMenu(row)} />
+                  </Pressable>
+                </SwipeableFoodRow>
+              );
+            })
           )
         ) : filteredRecipes.length === 0 ? (
           <View style={styles.emptyState}>
@@ -497,25 +699,34 @@ export default function MealScreen() {
             </Pressable>
           </View>
         ) : (
-          filteredRecipes.map((recipe) => (
-            <Pressable
-              key={recipe.id}
-              style={styles.foodRow}
-              onPress={() => setSelectedRecipe(recipe)}
-            >
-              <View style={styles.foodRowLeft}>
-                <Text style={styles.foodName}>{recipe.name}</Text>
-                <Text style={styles.foodMeta}>
-                  {recipe.totals.calories} Cal · {recipe.entries.length} ingredient
-                  {recipe.entries.length !== 1 ? 's' : ''}
-                </Text>
-              </View>
-              <QueueButton
-                queued={isQueued(`recipe:${recipe.id}`)}
-                onPress={() => toggleQueued(`recipe:${recipe.id}`, recipeToEntry(recipe))}
-              />
-            </Pressable>
-          ))
+          filteredRecipes.map((recipe) => {
+            const row = {
+              name: recipe.name,
+              queueKey: `recipe:${recipe.id}`,
+              onAdd: () => addQueued(`recipe:${recipe.id}`, recipeToEntry(recipe)),
+              onEdit: () =>
+                router.push({ pathname: '/recipe/create', params: { id: recipe.id } }),
+              onDelete: () => handleDeleteRecipe(recipe),
+            };
+            return (
+              <SwipeableFoodRow key={recipe.id} {...row}>
+                <Pressable
+                  style={styles.foodRow}
+                  onPress={() => setSelectedRecipe(recipe)}
+                  onLongPress={() => showRowMenu(row)}
+                >
+                  <View style={styles.foodRowLeft}>
+                    <Text style={styles.foodName}>{recipe.name}</Text>
+                    <Text style={styles.foodMeta}>
+                      {Math.round(recipe.totals.calories)} Cal · {recipe.entries.length} ingredient
+                      {recipe.entries.length !== 1 ? 's' : ''}
+                    </Text>
+                  </View>
+                  <RowMenuButton queued={isQueued(row.queueKey)} onPress={() => showRowMenu(row)} />
+                </Pressable>
+              </SwipeableFoodRow>
+            );
+          })
         )}
       </ScrollView>
 
@@ -565,6 +776,17 @@ export default function MealScreen() {
         }
       />
 
+      {/* Edit a saved food (swipe ▸ Edit on a recent or favorite) */}
+      <QuickAddModal
+        visible={editOpen}
+        onClose={() => setEditOpen(false)}
+        onAdd={handleSaveFoodEdit}
+        initialValues={editTarget?.food}
+        editable
+        formTitle="Edit Food"
+        submitLabel="Save"
+      />
+
       {/* Recipe Detail Modal */}
       <RecipeDetailModal
         visible={!!selectedRecipe}
@@ -591,21 +813,15 @@ export default function MealScreen() {
 
 // ── Queue button ─────────────────────────────────────────────────────────────
 
-/** Round + button on a food row; shows a check once the food is in the tray. */
-function QueueButton({ queued, onPress }: { queued: boolean; onPress: () => void }) {
+/** The "…" on a saved-food row, with a check beside it once the food is in the tray. */
+function RowMenuButton({ queued, onPress }: { queued: boolean; onPress: () => void }) {
   return (
-    <Pressable
-      onPress={onPress}
-      hitSlop={10}
-      style={[styles.queueButton, queued && styles.queueButtonActive]}
-      accessibilityLabel={queued ? 'Remove from added food' : 'Add to added food'}
-    >
-      <Ionicons
-        name={queued ? 'checkmark' : 'add'}
-        size={20}
-        color={queued ? theme.colors.background : theme.colors.accent}
-      />
-    </Pressable>
+    <View style={styles.rowMenu}>
+      {queued && <Ionicons name="checkmark-circle" size={20} color={theme.colors.accent} />}
+      <Pressable onPress={onPress} hitSlop={12} accessibilityLabel="More options">
+        <Ionicons name="ellipsis-horizontal" size={22} color={theme.colors.textSecondary} />
+      </Pressable>
+    </View>
   );
 }
 
@@ -747,8 +963,8 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surface,
     borderRadius: theme.borderRadius.md,
     padding: theme.spacing.lg,
-    marginBottom: theme.spacing.sm,
   },
+  // Rows outside a SwipeableFoodRow (which supplies its own spacing)
   foodRowLeft: {
     flex: 1,
     marginRight: theme.spacing.md,
@@ -763,16 +979,10 @@ const styles = StyleSheet.create({
     color: theme.colors.textSecondary,
     marginTop: 2,
   },
-  queueButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: theme.colors.surfaceElevated,
+  rowMenu: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  queueButtonActive: {
-    backgroundColor: theme.colors.accent,
+    gap: theme.spacing.md,
   },
   sectionHeader: {
     fontSize: theme.fontSize.xs,

@@ -7,7 +7,7 @@
  * with an editable amount, and swipe-left to remove.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -21,6 +21,15 @@ import {
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import Animated, {
+  type SharedValue,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import * as Haptics from 'expo-haptics';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -194,7 +203,7 @@ export default function AddedFoodSheet({
                     onRemove={onRemove}
                   />
                 ))}
-                <Text style={styles.hint}>Swipe left on a food to remove it</Text>
+                <Text style={styles.hint}>Swipe a food all the way left to remove it</Text>
               </ScrollView>
 
               <Pressable
@@ -256,27 +265,40 @@ function QueuedRow({
     onChangeServings(item.key, Math.max(next, 0.01));
   };
 
+  // Swipe-to-remove: there is no button to stop on. Dragging far enough arms
+  // the removal, and letting go there removes the food; letting go sooner just
+  // slides the row back. `armed` lives on the JS side so the release handler
+  // sees the value from the end of the drag, not from the slide back.
+  const rowWidth = useSharedValue(0);
+  const armed = useRef(false);
+  const setArmed = useCallback((next: boolean) => {
+    armed.current = next;
+    if (next) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+  }, []);
+
   return (
     <ReanimatedSwipeable
-      friction={2}
-      rightThreshold={40}
-      overshootRight={false}
-      renderRightActions={(_progress, _translation, methods) => (
-        <View style={styles.deleteActionWrap}>
-          <Pressable
-            style={styles.deleteAction}
-            onPress={() => {
-              methods.close();
-              onRemove(item.key);
-            }}
-            accessibilityLabel={`Remove ${entry.name}`}
-          >
-            <Ionicons name="trash-outline" size={22} color="#fff" />
-          </Pressable>
-        </View>
+      friction={1}
+      // Never rest open: every release slides back (and removes, if armed)
+      rightThreshold={100000}
+      overshootRight
+      overshootFriction={1}
+      onSwipeableWillClose={() => {
+        if (armed.current) {
+          armed.current = false;
+          onRemove(item.key);
+        }
+      }}
+      renderRightActions={(_progress, translation) => (
+        <RemoveStrip translation={translation} rowWidth={rowWidth} onArmedChange={setArmed} />
       )}
     >
-      <View style={styles.row}>
+      <View
+        style={styles.row}
+        onLayout={(e) => {
+          rowWidth.value = e.nativeEvent.layout.width;
+        }}
+      >
         <View style={styles.rowLeft}>
           <Text style={styles.rowName} numberOfLines={2}>
             {entry.name}
@@ -298,6 +320,55 @@ function QueuedRow({
         </View>
       </View>
     </ReanimatedSwipeable>
+  );
+}
+
+/** Fraction of the row a swipe must cover before letting go removes the food. */
+const REMOVE_SWIPE_FRACTION = 0.4;
+
+function isRemoveSwipe(translation: number, rowWidth: number): boolean {
+  'worklet';
+  return rowWidth > 0 && -translation > rowWidth * REMOVE_SWIPE_FRACTION;
+}
+
+/** The red strip that follows a queued row as it is swiped away. */
+function RemoveStrip({
+  translation,
+  rowWidth,
+  onArmedChange,
+}: {
+  /** The row's horizontal offset; negative while swiped left. */
+  translation: SharedValue<number>;
+  rowWidth: SharedValue<number>;
+  onArmedChange: (armed: boolean) => void;
+}) {
+  useAnimatedReaction(
+    () => isRemoveSwipe(translation.value, rowWidth.value),
+    (now, prev) => {
+      if (prev !== null && now !== prev) scheduleOnRN(onArmedChange, now);
+    },
+  );
+
+  const strip = useAnimatedStyle(() => ({
+    width: Math.max(0, -translation.value),
+    opacity: isRemoveSwipe(translation.value, rowWidth.value) ? 1 : 0.55,
+  }));
+
+  const icon = useAnimatedStyle(() => ({
+    transform: [
+      { scale: withTiming(isRemoveSwipe(translation.value, rowWidth.value) ? 1.25 : 1, { duration: 120 }) },
+    ],
+  }));
+
+  return (
+    // Fixed width: the swipeable needs something to measure before it lets the row move
+    <View style={styles.removeStripSlot}>
+      <Animated.View style={[styles.removeStrip, strip]}>
+        <Animated.View style={icon}>
+          <Ionicons name="trash-outline" size={22} color="#fff" />
+        </Animated.View>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -487,18 +558,19 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.md,
     color: theme.colors.textSecondary,
   },
-  deleteActionWrap: {
-    width: 80,
-    alignItems: 'center',
-    justifyContent: 'center',
+  removeStripSlot: {
+    width: 72,
   },
-  deleteAction: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+  removeStrip: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: 0,
     backgroundColor: theme.colors.danger,
-    alignItems: 'center',
+    alignItems: 'flex-end',
     justifyContent: 'center',
+    paddingRight: theme.spacing.xl,
+    overflow: 'hidden',
   },
   hint: {
     fontSize: theme.fontSize.xs,

@@ -32,7 +32,7 @@ interface MealCategoryProps {
 
 // ── Icon colour per meal type ──────────────────────────────────────────────
 
-const ICON_COLORS: Record<MealType, string> = {
+export const MEAL_ICON_COLORS: Record<MealType, string> = {
   breakfast: '#FDE400', // yellow / sunny
   lunch: '#00DF00',     // green
   dinner: '#00BFE4',    // teal
@@ -49,7 +49,7 @@ export default function MealCategory({
   onEntryLongPress,
 }: MealCategoryProps) {
   const iconName = MEAL_ICONS[mealType] as keyof typeof Ionicons.glyphMap;
-  const iconColor = ICON_COLORS[mealType];
+  const iconColor = MEAL_ICON_COLORS[mealType];
 
   return (
     <View style={styles.card}>

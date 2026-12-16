@@ -5,16 +5,23 @@
  * Returns the last 200 unique foods ordered by most recently used.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import type { RecentFood } from '@/types';
-import { subscribeToRecentFoods } from '@/services/firestore';
+import { deleteRecentFood, subscribeToRecentFoods, updateRecentFood } from '@/services/firestore';
 
 interface UseRecentFoodsResult {
   /** The list of recent foods, ordered by lastUsed descending. */
   recentFoods: RecentFood[];
   /** True while waiting for the initial snapshot. */
   loading: boolean;
+  /** Remove a food from the recents list. */
+  removeRecentFood: (id: string) => Promise<void>;
+  /** Save edits to a recent food. */
+  editRecentFood: (
+    previous: RecentFood,
+    changes: Omit<RecentFood, 'id' | 'lastUsed'>,
+  ) => Promise<void>;
 }
 
 /**
@@ -44,5 +51,21 @@ export function useRecentFoods(uid: string | null): UseRecentFoodsResult {
     return unsubscribe;
   }, [uid]);
 
-  return { recentFoods, loading };
+  const removeRecentFood = useCallback(
+    async (id: string): Promise<void> => {
+      if (!uid) return;
+      await deleteRecentFood(uid, id);
+    },
+    [uid],
+  );
+
+  const editRecentFood = useCallback(
+    async (previous: RecentFood, changes: Omit<RecentFood, 'id' | 'lastUsed'>): Promise<void> => {
+      if (!uid) return;
+      await updateRecentFood(uid, previous, changes);
+    },
+    [uid],
+  );
+
+  return { recentFoods, loading, removeRecentFood, editRecentFood };
 }

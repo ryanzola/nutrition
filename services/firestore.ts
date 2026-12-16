@@ -436,6 +436,19 @@ export async function createRecipe(
 }
 
 /**
+ * Replaces a recipe's name, ingredients and totals. Entries already logged
+ * from it keep the totals they were logged with.
+ */
+export async function updateRecipe(
+  uid: string,
+  recipeId: string,
+  changes: Pick<Recipe, 'name' | 'entries' | 'totals'>,
+): Promise<void> {
+  const ref = doc(db, 'users', uid, 'recipes', recipeId);
+  await setDoc(ref, changes, { merge: true });
+}
+
+/**
  * Soft-deletes a recipe by setting archived = true.
  */
 export async function archiveRecipe(uid: string, recipeId: string): Promise<void> {
@@ -518,6 +531,23 @@ export async function addFavorite(
 }
 
 /**
+ * Saves edits to a favorite, keeping its ID, creation time and last-used time.
+ */
+export async function updateFavorite(
+  uid: string,
+  previous: FavoriteFood,
+  changes: Omit<FavoriteFood, 'id' | 'createdAt' | 'lastUsed'>,
+): Promise<void> {
+  const updated: FavoriteFood = {
+    ...changes,
+    id: previous.id,
+    createdAt: previous.createdAt,
+    lastUsed: previous.lastUsed,
+  };
+  await setDoc(doc(db, 'users', uid, 'favorites', previous.id), updated);
+}
+
+/**
  * Marks a favorite as just-used so it sorts to the top of the list.
  */
 export async function touchFavorite(uid: string, favoriteId: string): Promise<void> {
@@ -538,35 +568,30 @@ export async function removeFavorite(uid: string, favoriteId: string): Promise<v
 // ═══════════════════════════════════════════════════════════════════════════
 
 /**
- * Fetches all food entries from the last N days.
+ * Every distinct food the user has ever logged, newest first.
+ *
+ * Reads all day documents once and keeps the most recent entry for each
+ * food name (case-insensitive), so search can reach foods that have long
+ * since dropped off the recents list.
  */
-export async function getRecentEntries(
-  uid: string,
-  days: number = 7,
-): Promise<FoodEntry[]> {
-  const today = new Date();
-  const entries: FoodEntry[] = [];
-  const seen = new Set<string>();
+export async function getLoggedFoodHistory(uid: string): Promise<FoodEntry[]> {
+  const snap = await getDocs(collection(db, 'users', uid, 'days'));
+  const latest = new Map<string, FoodEntry>();
 
-  for (let i = 0; i < days; i++) {
-    const d = new Date(today);
-    d.setDate(d.getDate() - i);
-    const dateStr = d.toISOString().split('T')[0];
-    const dayDoc = await getDayDocument(uid, dateStr);
-
-    for (const meal of Object.values(dayDoc.meals)) {
-      for (const entry of meal.entries) {
-        // Deduplicate by name (case-insensitive)
+  for (const d of snap.docs) {
+    const day = d.data() as DayDocument;
+    for (const meal of Object.values(day.meals ?? {})) {
+      for (const entry of meal?.entries ?? []) {
         const key = entry.name.toLowerCase();
-        if (!seen.has(key)) {
-          seen.add(key);
-          entries.push(entry);
+        const prev = latest.get(key);
+        if (!prev || (entry.createdAt ?? 0) > (prev.createdAt ?? 0)) {
+          latest.set(key, entry);
         }
       }
     }
   }
 
-  return entries.sort((a, b) => b.createdAt - a.createdAt);
+  return [...latest.values()].sort((x, y) => (y.createdAt ?? 0) - (x.createdAt ?? 0));
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -578,6 +603,14 @@ const MAX_RECENT_FOODS = 200;
 /**
  * Creates a deterministic Firestore-safe document ID from a food name.
  */
+/**
+ * The key two food names are compared by: case, surrounding space and runs of
+ * spaces are ignored, so "Oreo Thins" and "oreo  thins " are the same food.
+ */
+export function foodKey(name: string): string {
+  return recentFoodId(name);
+}
+
 function recentFoodId(name: string): string {
   return name
     .toLowerCase()
@@ -614,8 +647,56 @@ export async function addRecentFood(
   const ref = doc(db, 'users', uid, 'recentFoods', id);
   await setDoc(ref, recent);
 
+  // Logging a food again brings it back if it had been deleted from search
+  deleteDoc(doc(db, 'users', uid, 'hiddenFoods', id)).catch(() => {});
+
   // Trim in the background — don't block the caller
   trimRecentFoods(uid).catch(() => {});
+}
+
+/**
+ * Saves edits to a recent food. The document ID comes from the name, so a
+ * rename moves it to a new document. `lastUsed` is kept, so it stays where it
+ * was in the list.
+ */
+export async function updateRecentFood(
+  uid: string,
+  previous: RecentFood,
+  changes: Omit<RecentFood, 'id' | 'lastUsed'>,
+): Promise<void> {
+  const id = recentFoodId(changes.name);
+  const updated: RecentFood = { ...changes, id, lastUsed: previous.lastUsed };
+
+  await setDoc(doc(db, 'users', uid, 'recentFoods', id), updated);
+  if (id !== previous.id) {
+    await deleteDoc(doc(db, 'users', uid, 'recentFoods', previous.id));
+  }
+}
+
+/**
+ * Removes one food from the recent foods collection. The day logs it came
+ * from are untouched; pair this with `hideFood` to keep it out of search.
+ */
+export async function deleteRecentFood(uid: string, id: string): Promise<void> {
+  await deleteDoc(doc(db, 'users', uid, 'recentFoods', id));
+}
+
+// ── Deleted foods ──────────────────────────────────────────────────────────
+// Deleting a food must not rewrite the days it was logged on, so the logged
+// entries stay and the food's name goes on this list, which search leaves out.
+
+/** Marks a food as deleted, so the logged-food history no longer offers it. */
+export async function hideFood(uid: string, name: string): Promise<void> {
+  await setDoc(doc(db, 'users', uid, 'hiddenFoods', foodKey(name)), {
+    name,
+    hiddenAt: Date.now(),
+  });
+}
+
+/** The `foodKey` of every food the user has deleted. */
+export async function getHiddenFoodKeys(uid: string): Promise<Set<string>> {
+  const snap = await getDocs(collection(db, 'users', uid, 'hiddenFoods'));
+  return new Set(snap.docs.map((d) => d.id));
 }
 
 /**

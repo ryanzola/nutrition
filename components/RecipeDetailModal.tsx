@@ -142,11 +142,14 @@ export default function RecipeDetailModal({
                     <Text style={styles.ingredientName} numberOfLines={1}>
                       {entry.name}
                     </Text>
-                    {entry.servingAmount != null && entry.servingUnit && (
+                    {entry.servingAmount != null && entry.servingUnit ? (
                       <Text style={styles.ingredientServing}>
+                        {(entry.servings ?? 1) !== 1 ? `${entry.servings} × ` : ''}
                         {entry.servingAmount} {entry.servingUnit}
                       </Text>
-                    )}
+                    ) : (entry.servings ?? 1) !== 1 ? (
+                      <Text style={styles.ingredientServing}>{entry.servings} servings</Text>
+                    ) : null}
                   </View>
                   <Text style={styles.ingredientCal}>
                     {Math.round(entry.calories * (entry.servings ?? 1))} Cal

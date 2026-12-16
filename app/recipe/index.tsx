@@ -80,7 +80,7 @@ export default function RecipeListScreen() {
               <View style={styles.recipeInfo}>
                 <Text style={styles.recipeName}>{recipe.name}</Text>
                 <Text style={styles.recipeMeta}>
-                  {recipe.totals.calories} Cal · {recipe.entries.length} ingredient
+                  {Math.round(recipe.totals.calories)} Cal · {recipe.entries.length} ingredient
                   {recipe.entries.length !== 1 ? 's' : ''}
                 </Text>
               </View>

@@ -1,11 +1,13 @@
 /**
  * Create Recipe screen.
  *
- * Route: /recipe/create
- * Build a compound food from individual ingredients.
+ * Route: /recipe/create (new recipe) or /recipe/create?id=… (edit a saved one)
+ * Build a compound food from individual ingredients. Each ingredient keeps
+ * its per-serving macros plus a `servings` amount (e.g. 0.9 servings of oats);
+ * tap an ingredient to change its amount.
  */
 
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -18,7 +20,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useApp } from '@/context/AppContext';
@@ -29,68 +31,120 @@ import type { FoodEntry, FavoriteFood, NutritionTotals } from '@/types';
 
 import QuickAddModal from '@/components/QuickAddModal';
 
+type Ingredient = Omit<FoodEntry, 'id' | 'createdAt'>;
+
+/** Which ingredient the amount editor is open for: a new one, or an existing row. */
+type Editor =
+  | { mode: 'create' }
+  | { mode: 'add'; values: Ingredient }
+  | { mode: 'edit'; index: number; values: Ingredient };
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/** "0.9 × 40 g", "40 g", or "1.5 servings" when the serving size isn't known. */
+function amountLabel(item: Ingredient): string {
+  const servings = item.servings ?? 1;
+  if (item.servingAmount != null && item.servingUnit) {
+    const size = `${item.servingAmount} ${item.servingUnit}`;
+    return servings === 1 ? size : `${servings} × ${size}`;
+  }
+  return `${servings} serving${servings === 1 ? '' : 's'}`;
+}
+
 export default function CreateRecipeScreen() {
   const { uid } = useApp();
-  const { createRecipe } = useRecipes(uid);
+  const { id: editId } = useLocalSearchParams<{ id?: string }>();
+  const isEditing = !!editId;
+  const { recipes, createRecipe, updateRecipe } = useRecipes(uid);
   const { favorites } = useFavorites(uid);
 
   const [name, setName] = useState('');
-  const [ingredients, setIngredients] = useState<Omit<FoodEntry, 'id' | 'createdAt'>[]>(
-    [],
-  );
-  const [quickAddVisible, setQuickAddVisible] = useState(false);
+  const [ingredients, setIngredients] = useState<Ingredient[]>([]);
+  // `editor` outlives `editorOpen` so the modal keeps its layout while it slides away.
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const openEditor = useCallback((next: Editor) => {
+    setEditor(next);
+    setEditorOpen(true);
+  }, []);
   const [favPickerVisible, setFavPickerVisible] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // When editing, fill the form once from the saved recipe
+  const loaded = useRef(false);
+  useEffect(() => {
+    if (!editId || loaded.current) return;
+    const recipe = recipes.find((r) => r.id === editId);
+    if (!recipe) return;
+    loaded.current = true;
+    setName(recipe.name);
+    setIngredients(recipe.entries.map(({ id: _id, createdAt: _createdAt, ...item }) => item));
+  }, [editId, recipes]);
+
   // ── Computed totals ────────────────────────────────────────────────────
   const totals: NutritionTotals = useMemo(() => {
-    return ingredients.reduce(
-      (acc, item) => ({
-        calories: acc.calories + item.calories,
-        carbs: acc.carbs + item.carbs,
-        fat: acc.fat + item.fat,
-        protein: acc.protein + item.protein,
-        sodium: acc.sodium + item.sodium,
-        sugar: acc.sugar + item.sugar,
-      }),
+    const sum = ingredients.reduce(
+      (acc, item) => {
+        const s = item.servings ?? 1;
+        return {
+          calories: acc.calories + item.calories * s,
+          carbs: acc.carbs + item.carbs * s,
+          fat: acc.fat + item.fat * s,
+          protein: acc.protein + item.protein * s,
+          sodium: acc.sodium + item.sodium * s,
+          sugar: acc.sugar + item.sugar * s,
+        };
+      },
       { calories: 0, carbs: 0, fat: 0, protein: 0, sodium: 0, sugar: 0 },
     );
+    return {
+      calories: Math.round(sum.calories),
+      carbs: round1(sum.carbs),
+      fat: round1(sum.fat),
+      protein: round1(sum.protein),
+      sodium: Math.round(sum.sodium),
+      sugar: round1(sum.sugar),
+    };
   }, [ingredients]);
 
   // ── Handlers ───────────────────────────────────────────────────────────
-  const handleAddIngredient = useCallback(
-    (entry: Omit<FoodEntry, 'id' | 'createdAt'>) => {
-      setIngredients((prev) => [...prev, entry]);
-      setQuickAddVisible(false);
+  /** Save the amount editor's result: replace the edited row, or append a new one. */
+  const handleEditorSubmit = useCallback(
+    (entry: Ingredient) => {
+      setIngredients((prev) =>
+        editor?.mode === 'edit'
+          ? prev.map((item, i) => (i === editor.index ? entry : item))
+          : [...prev, entry],
+      );
+      setEditorOpen(false);
     },
-    [],
+    [editor],
   );
 
-  const handleAddFavoriteAsIngredient = useCallback(
-    (fav: FavoriteFood) => {
-      setIngredients((prev) => [
-        ...prev,
-        {
-          name: fav.name,
-          servingAmount: fav.servingAmount,
-          servingUnit: fav.servingUnit,
-          calories: fav.calories,
-          carbs: fav.carbs,
-          fat: fav.fat,
-          protein: fav.protein,
-          sodium: fav.sodium,
-          sugar: fav.sugar,
-        },
-      ]);
-      setFavPickerVisible(false);
-    },
-    [],
-  );
+  /** Picking a favorite opens the amount editor so its servings can be set. */
+  const handlePickFavorite = useCallback((fav: FavoriteFood) => {
+    setFavPickerVisible(false);
+    openEditor({
+      mode: 'add',
+      values: {
+        name: fav.name,
+        servingAmount: fav.servingAmount,
+        servingUnit: fav.servingUnit,
+        servings: 1,
+        calories: fav.calories,
+        carbs: fav.carbs,
+        fat: fav.fat,
+        protein: fav.protein,
+        sodium: fav.sodium,
+        sugar: fav.sugar,
+      },
+    });
+  }, [openEditor]);
 
   const handleAddPress = useCallback(() => {
     if (favorites.length === 0) {
       // No favorites — go straight to quick add
-      setQuickAddVisible(true);
+      openEditor({ mode: 'create' });
       return;
     }
 
@@ -102,17 +156,17 @@ export default function CreateRecipeScreen() {
         },
         (idx) => {
           if (idx === 0) setFavPickerVisible(true);
-          else if (idx === 1) setQuickAddVisible(true);
+          else if (idx === 1) openEditor({ mode: 'create' });
         },
       );
     } else {
       Alert.alert('Add Ingredient', 'Choose a source', [
         { text: 'From Favorites', onPress: () => setFavPickerVisible(true) },
-        { text: 'New Ingredient', onPress: () => setQuickAddVisible(true) },
+        { text: 'New Ingredient', onPress: () => openEditor({ mode: 'create' }) },
         { text: 'Cancel', style: 'cancel' },
       ]);
     }
-  }, [favorites.length]);
+  }, [favorites.length, openEditor]);
 
   const handleRemoveIngredient = useCallback((index: number) => {
     setIngredients((prev) => prev.filter((_, i) => i !== index));
@@ -137,18 +191,16 @@ export default function CreateRecipeScreen() {
         createdAt: Date.now(),
       }));
 
-      await createRecipe({
-        name: name.trim(),
-        entries,
-        totals,
-      });
+      const recipe = { name: name.trim(), entries, totals };
+      if (editId) await updateRecipe(editId, recipe);
+      else await createRecipe(recipe);
       router.back();
     } catch (err) {
       Alert.alert('Error', 'Failed to save recipe. Please try again.');
     } finally {
       setSaving(false);
     }
-  }, [name, ingredients, totals, createRecipe]);
+  }, [name, ingredients, totals, createRecipe, updateRecipe, editId]);
 
   const canSave = name.trim().length > 0 && ingredients.length > 0 && !saving;
 
@@ -160,7 +212,7 @@ export default function CreateRecipeScreen() {
         <Pressable onPress={() => router.back()} hitSlop={12}>
           <Text style={styles.cancelText}>Cancel</Text>
         </Pressable>
-        <Text style={styles.headerTitle}>Create Recipe</Text>
+        <Text style={styles.headerTitle}>{isEditing ? 'Edit Recipe' : 'Create Recipe'}</Text>
         <Pressable onPress={handleSave} disabled={!canSave} hitSlop={12}>
           <Text
             style={[styles.saveText, !canSave && { opacity: 0.4 }]}
@@ -210,10 +262,19 @@ export default function CreateRecipeScreen() {
             </View>
           ) : (
             ingredients.map((item, index) => (
-              <View key={index} style={styles.ingredientRow}>
+              <Pressable
+                key={index}
+                style={styles.ingredientRow}
+                onPress={() => openEditor({ mode: 'edit', index, values: item })}
+              >
                 <View style={styles.ingredientInfo}>
                   <Text style={styles.ingredientName}>{item.name}</Text>
-                  <Text style={styles.ingredientMeta}>{item.calories} Cal</Text>
+                  <Text style={styles.ingredientMeta}>
+                    {amountLabel(item)} · {Math.round(item.calories * (item.servings ?? 1))} Cal
+                  </Text>
+                </View>
+                <View style={styles.amountPill}>
+                  <Text style={styles.amountPillText}>{item.servings ?? 1}×</Text>
                 </View>
                 <Pressable
                   onPress={() => handleRemoveIngredient(index)}
@@ -225,7 +286,7 @@ export default function CreateRecipeScreen() {
                     color={theme.colors.danger}
                   />
                 </Pressable>
-              </View>
+              </Pressable>
             ))
           )}
         </View>
@@ -246,10 +307,13 @@ export default function CreateRecipeScreen() {
         )}
       </ScrollView>
 
+      {/* New ingredient form, or the amount editor for a favorite / existing row */}
       <QuickAddModal
-        visible={quickAddVisible}
-        onClose={() => setQuickAddVisible(false)}
-        onAdd={handleAddIngredient}
+        visible={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        onAdd={handleEditorSubmit}
+        initialValues={editor && editor.mode !== 'create' ? editor.values : undefined}
+        submitLabel={editor?.mode === 'edit' ? 'Update' : 'Add'}
       />
 
       {/* Favorites Picker Modal */}
@@ -271,7 +335,7 @@ export default function CreateRecipeScreen() {
                 <Pressable
                   key={fav.id}
                   style={styles.ingredientRow}
-                  onPress={() => handleAddFavoriteAsIngredient(fav)}
+                  onPress={() => handlePickFavorite(fav)}
                 >
                   <View style={styles.ingredientInfo}>
                     <Text style={styles.ingredientName}>{fav.name}</Text>
@@ -425,6 +489,18 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.sm,
     color: theme.colors.textSecondary,
     marginTop: 2,
+  },
+  amountPill: {
+    backgroundColor: theme.colors.surfaceElevated,
+    borderRadius: theme.borderRadius.full,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
+    marginRight: theme.spacing.md,
+  },
+  amountPillText: {
+    fontSize: theme.fontSize.sm,
+    fontWeight: theme.fontWeight.semibold,
+    color: theme.colors.accent,
   },
   totalsCard: {
     backgroundColor: theme.colors.surface,

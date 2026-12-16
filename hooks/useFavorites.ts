@@ -13,6 +13,7 @@ import {
   addFavorite as addFavoriteToFirestore,
   removeFavorite as removeFavoriteFromFirestore,
   touchFavorite,
+  updateFavorite as updateFavoriteInFirestore,
 } from '@/services/firestore';
 import type { FavoriteFood } from '@/types';
 
@@ -27,6 +28,11 @@ interface UseFavoritesResult {
   addFavorite: (food: Omit<FavoriteFood, 'id' | 'createdAt'>) => Promise<void>;
   /** Remove a food from favorites by its ID. */
   removeFavorite: (favoriteId: string) => Promise<void>;
+  /** Save edits to an existing favorite. */
+  updateFavorite: (
+    previous: FavoriteFood,
+    changes: Omit<FavoriteFood, 'id' | 'createdAt' | 'lastUsed'>,
+  ) => Promise<void>;
   /** Toggle favorite status for a food entry. Returns the new favorited state. */
   toggleFavorite: (food: Omit<FavoriteFood, 'id' | 'createdAt'>) => Promise<boolean>;
   /** If a favorite matches this food name, bump it to the top of the list. */
@@ -87,6 +93,17 @@ export function useFavorites(uid: string | null): UseFavoritesResult {
     [uid],
   );
 
+  const updateFavorite = useCallback(
+    async (
+      previous: FavoriteFood,
+      changes: Omit<FavoriteFood, 'id' | 'createdAt' | 'lastUsed'>,
+    ) => {
+      if (!uid) return;
+      await updateFavoriteInFirestore(uid, previous, changes);
+    },
+    [uid],
+  );
+
   const toggleFavorite = useCallback(
     async (food: Omit<FavoriteFood, 'id' | 'createdAt'>): Promise<boolean> => {
       if (!uid) return false;
@@ -120,6 +137,7 @@ export function useFavorites(uid: string | null): UseFavoritesResult {
     getFavoriteByName,
     addFavorite,
     removeFavorite,
+    updateFavorite,
     toggleFavorite,
     markFavoriteUsed,
   };

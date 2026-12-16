@@ -12,6 +12,7 @@ import type { Recipe } from '@/types';
 import {
   createRecipe as createRecipeService,
   archiveRecipe as archiveRecipeService,
+  updateRecipe as updateRecipeService,
   subscribeToRecipes,
 } from '@/services/firestore';
 
@@ -26,6 +27,11 @@ interface UseRecipesResult {
   ) => Promise<string>;
   /** Soft-delete a recipe by ID */
   archiveRecipe: (id: string) => Promise<void>;
+  /** Replace a recipe's name, ingredients and totals */
+  updateRecipe: (
+    id: string,
+    changes: Pick<Recipe, 'name' | 'entries' | 'totals'>,
+  ) => Promise<void>;
 }
 
 /**
@@ -78,5 +84,13 @@ export function useRecipes(uid: string | null): UseRecipesResult {
     [uid],
   );
 
-  return { recipes, loading, createRecipe, archiveRecipe };
+  const updateRecipe = useCallback(
+    async (id: string, changes: Pick<Recipe, 'name' | 'entries' | 'totals'>): Promise<void> => {
+      if (!uid) throw new Error('User must be authenticated to update a recipe');
+      await updateRecipeService(uid, id, changes);
+    },
+    [uid],
+  );
+
+  return { recipes, loading, createRecipe, archiveRecipe, updateRecipe };
 }

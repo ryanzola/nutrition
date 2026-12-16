@@ -11,6 +11,9 @@ function WidgetSync() {
   return null;
 }
 
+/** Deep links (the widget's buttons) open on top of the tabs, not in place of them. */
+export const unstable_settings = { anchor: '(tabs)' };
+
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.colors.background }}>
@@ -23,7 +26,18 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: theme.colors.background },
             animation: 'slide_from_right',
           }}
-        />
+        >
+          <Stack.Screen
+            name="quick-add"
+            options={{
+              presentation: 'formSheet',
+              sheetAllowedDetents: 'fitToContents',
+              sheetGrabberVisible: true,
+              sheetCornerRadius: 24,
+              contentStyle: { backgroundColor: theme.colors.surface },
+            }}
+          />
+        </Stack>
       </AppProvider>
     </GestureHandlerRootView>
   );
