@@ -412,6 +412,7 @@ export default function DashboardScreen() {
         {isWide ? (
           <View style={styles.columns}>
             <ScrollView
+              contentInsetAdjustmentBehavior="automatic"
               style={styles.summaryColumn}
               contentContainerStyle={styles.columnContent}
               showsVerticalScrollIndicator={false}
@@ -419,6 +420,7 @@ export default function DashboardScreen() {
               {summaryCard}
             </ScrollView>
             <ScrollView
+              contentInsetAdjustmentBehavior="automatic"
               ref={scrollRef}
               style={styles.mealsColumn}
               contentContainerStyle={styles.columnContent}
@@ -429,6 +431,7 @@ export default function DashboardScreen() {
           </View>
         ) : (
           <ScrollView
+            contentInsetAdjustmentBehavior="automatic"
             ref={scrollRef}
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}

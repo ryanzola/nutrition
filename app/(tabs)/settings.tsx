@@ -43,6 +43,7 @@ export default function InfoScreen() {
       </View>
 
       <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
         ref={scrollRef}
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
